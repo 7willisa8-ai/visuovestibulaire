@@ -681,12 +681,13 @@ function birds(bus, rate=1){ let nb = 1; return { update(dt){ nb -= dt; if (nb >
   for (let i=0;i<n;i++){ const t = t0 + i*rand(0.08,0.16), o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.setValueAtTime(f0*rand(0.9,1.1), t); o.frequency.exponentialRampToValueAtTime(f0*rand(1.2,1.6), t+0.06); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.05,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.08); o.connect(g); g.connect(pan || bus); o.start(t); o.stop(t+0.1); } } }; }
 
 /* ---------- entrées : mains, manettes, souris ---------- */
-const IN = { eff:[0,1].map(i => ({i, active:false, kind:'none', side:i === 0 ? 'left' : 'right', tip:new THREE.Vector3(), prev:new THREE.Vector3(), vel:new THREE.Vector3(), ro:new THREE.Vector3(), rd:new THREE.Vector3(0,0,-1), select:false, edge:false, release:false, src:null, _bt:null})),
+const IN = { eff:[0,1].map(i => ({i, active:false, kind:'none', side:i === 0 ? 'left' : 'right', tip:new THREE.Vector3(), tipW:new THREE.Vector3(), palm:new THREE.Vector3(), prev:new THREE.Vector3(), vel:new THREE.Vector3(), ro:new THREE.Vector3(), rd:new THREE.Vector3(0,0,-1), select:false, edge:false, release:false, src:null, _bt:null})),
   mouse:{has:false, down:false, edge:false, rel:false, ndc:new THREE.Vector2()}, rayLen:3 };
 function allowed(e, p){ if (!e.active) return false; if (e.kind === 'mouse') return true; return !p.hand || p.hand === 'both' || p.hand === e.side; }
 function pulse(e, v=0.6, ms=40){ try{ const a = e.src && e.src.gamepad && e.src.gamepad.hapticActuators && e.src.gamepad.hapticActuators[0]; if (a && a.pulse) a.pulse(v, ms); }catch(err){} }
 const mean = a => a.length ? a.reduce((x,y) => x+y, 0)/a.length : 0;
 const f2 = v => (v || 0).toFixed(2).replace('.', ',');
+function distSeg(p, a, b){ const abx = b.x-a.x, aby = b.y-a.y, abz = b.z-a.z, l2 = abx*abx + aby*aby + abz*abz; let t = l2 > 0 ? ((p.x-a.x)*abx + (p.y-a.y)*aby + (p.z-a.z)*abz)/l2 : 0; t = Math.max(0, Math.min(1, t)); const x = a.x + abx*t - p.x, y = a.y + aby*t - p.y, z = a.z + abz*t - p.z; return Math.sqrt(x*x + y*y + z*z); }
 function makeStats(){ return { hits:0, miss:0, err:0, cr:0, rts:[], side:{L:[],R:[]}, zone:{c:[],p:[]}, hand:{left:0,right:0}, sideN:{L:0,R:0}, sideOK:{L:0,R:0}, extra:{},
   reset(){ Object.assign(this, {hits:0, miss:0, err:0, cr:0, rts:[], side:{L:[],R:[]}, zone:{c:[],p:[]}, hand:{left:0,right:0}, sideN:{L:0,R:0}, sideOK:{L:0,R:0}}); },
   n(){ return this.hits + this.miss; },
@@ -699,7 +700,7 @@ function makeScore(w=1, h=0.2){
     const n = cols.length; cols.forEach(([lab,val,col],i) => { const x = W*(i+0.5)/n; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#94a3b8'; g.font = `600 ${Math.round(H*0.19)}px system-ui,Arial`; g.fillText(lab, x, H*0.32); g.fillStyle = col; g.font = `bold ${Math.round(H*0.33)}px system-ui,Arial`; g.fillText(String(val), x, H*0.7); }); t.needsUpdate = true; } };
 }
 const _pn = new THREE.Vector3(), _pp = new THREE.Vector3(), _pq = new THREE.Quaternion();
-function planeHit(obj, ro, rd, def=0.55){ obj.getWorldPosition(_pp); obj.getWorldQuaternion(_pq); _pn.set(0,0,1).applyQuaternion(_pq); const d = rd.dot(_pn); if (Math.abs(d) < 1e-4) return def; const t = _pp.sub(ro).dot(_pn)/d; return t > 0 ? t : def; }
+function planeHit(obj, ro, rd, def=0.55){ _pp.copy(obj.position); _pq.copy(obj.quaternion); _pn.set(0,0,1).applyQuaternion(_pq); const d = rd.dot(_pn); if (Math.abs(d) < 1e-4) return def; const t = _pp.sub(ro).dot(_pn)/d; return t > 0 ? t : def; }
 const EXBG = {key:'bg', label:'Décor (double tâche visuo-vestibulaire)', type:'select', value:'studio', rebuild:true, options:[['studio','Salle calme'],['stripes','Bandes en rotation'],['stars','Flux d’étoiles'],['space','Espace en rotation']]};
 const EXBGS = {key:'bgSpeed', label:'Vitesse du décor', unit:'', min:0, max:10, step:1, value:0, hint:'0 = immobile · bandes ×6 °/s · étoiles ×1 m/s · espace ×2 °/s'};
 function exEnv(root, p){
@@ -1642,14 +1643,13 @@ sea: {
 /* ====================== STATION SPATIALE ====================== */
 space: {
   cat:'Environnements', name:'Station spatiale', tag:'Apesanteur · rotation',
-  info:'Module de station spatiale en apesanteur : le patient flotte, le module tourne lentement autour de lui (roulis, lacet, tangage ou culbute), objets et astronaute en dérive. La Terre et les étoiles visibles par les hublots tournent selon un autre axe. Perte des repères haut / bas et conflit visuo-vestibulaire marqué ; bruit de fond continu (ventilation) réglable. Patient assis impérativement.',
+  info:'Module de station spatiale en apesanteur : le patient flotte, le module tourne lentement autour de lui (roulis, lacet, tangage ou culbute), objets en dérive, tous contenus dans le module. La Terre et les étoiles visibles par les hublots tournent selon un autre axe. Perte des repères haut / bas et conflit visuo-vestibulaire marqué ; bruit de fond continu (ventilation) réglable. Patient assis impérativement.',
   params:[
     {key:'rot', label:'Rotation de la station', unit:'°/s', min:0, max:20, step:0.5, value:3, levels:[1,2.5,4,7,11]},
     {key:'axis', label:'Axe de rotation', type:'select', value:'roll', options:[['roll','Roulis (autour du regard)'],['yaw','Lacet'],['pitch','Tangage'],['tumble','Culbute (axes combinés)']]},
     {key:'orbit', label:'Rotation de l’univers (Terre, étoiles)', unit:'°/s', min:0, max:10, step:0.5, value:1.5, levels:[0.5,1,2,3,5]},
     {key:'drift', label:'Flottement du patient', unit:'m', min:0, max:0.4, step:0.02, value:0.08, levels:[0.02,0.05,0.1,0.16,0.25]},
     {key:'objects', label:'Objets en apesanteur', unit:'', min:0, max:40, step:2, value:16, levels:[6,10,16,24,34], rebuild:true},
-    {key:'astro', label:'Astronaute flottant', type:'select', value:'1', options:[['1','Oui'],['0','Non']]},
     {key:'noise', label:'Bruit de fond', type:'select', value:'white', options:[['white','Bruit blanc'],['pink','Bruit rose (plus doux)'],['brown','Bruit brun (grave, ventilation)'],['none','Aucun']]},
     {key:'noiseLvl', label:'Niveau du bruit de fond', unit:'', min:0, max:1, step:0.05, value:0.5},
   ],
@@ -1757,14 +1757,18 @@ space: {
       mergeGeos([[new THREE.BoxGeometry(0.2,0.016,0.035),'#a8adb3'],[tGeo(new THREE.TorusGeometry(0.03,0.01,8,16),0.11,0,0),'#a8adb3']]),
       mergeGeos([[new RoundedBoxGeometry(0.16,0.22,0.012,2,0.006),'#1b1d21'],[tGeo(new THREE.BoxGeometry(0.14,0.19,0.002),0,0,0.007),'#2a4a6a']]),
     ];
+    const confine = (o, m, diag, zmin, zmax) => {
+      if (o.x > m){ o.x = m; o.vx = -Math.abs(o.vx); } else if (o.x < -m){ o.x = -m; o.vx = Math.abs(o.vx); }
+      if (o.y > m){ o.y = m; o.vy = -Math.abs(o.vy); } else if (o.y < -m){ o.y = -m; o.vy = Math.abs(o.vy); }
+      const ax = Math.abs(o.x), ay = Math.abs(o.y); if (ax + ay > diag){ const ex = (ax + ay - diag)/2; o.x -= Math.sign(o.x)*ex; o.y -= Math.sign(o.y)*ex; const sx = Math.sign(o.x), sy = Math.sign(o.y), vn = (o.vx*sx + o.vy*sy)/2; if (vn > 0){ o.vx -= 2*vn*sx; o.vy -= 2*vn*sy; } }
+      if (o.z > zmax){ o.z = zmax; o.vz = -Math.abs(o.vz); } else if (o.z < zmin){ o.z = zmin; o.vz = Math.abs(o.vz); } };
     const objM = std(0xffffff, 0.45, 0.2, {vertexColors:true});
     const objs = [], objSc = objKinds.map(() => []);
-    for (let i=0;i<p.objects;i++){ const k = i % objKinds.length; const o = {x:rand(-0.7,0.7), y:rand(-0.7,0.7), z:rand(Z0+0.6, Z1-0.6), rx:rand(0,6), ry:rand(0,6), rz:rand(0,6), vx:rand(-0.05,0.05), vy:rand(-0.05,0.05), vz:rand(-0.08,0.08), wx:rand(-0.4,0.4), wy:rand(-0.4,0.4), wz:rand(-0.4,0.4), k}; if (Math.hypot(o.x,o.y,o.z) < 0.6) o.z -= 1.5; objs.push(o); objSc[k].push(o); }
+    for (let i=0;i<p.objects;i++){ const k = i % objKinds.length; const o = {x:rand(-0.5,0.5), y:rand(-0.5,0.5), z:rand(Z0+0.6, Z1-0.6), rx:rand(0,6), ry:rand(0,6), rz:rand(0,6), vx:rand(-0.05,0.05), vy:rand(-0.05,0.05), vz:rand(-0.08,0.08), wx:rand(-0.4,0.4), wy:rand(-0.4,0.4), wz:rand(-0.4,0.4), k}; if (Math.hypot(o.x,o.y,o.z) < 0.6) o.z -= 1.5; objs.push(o); objSc[k].push(o); }
     const objMeshes = objKinds.map((g,k) => scatter(inside, g, objM, objSc[k]));
     const drops = Array.from({length:Math.round(p.objects/2)}, () => ({x:rand(-0.6,0.6), y:rand(-0.6,0.6), z:rand(-4,1), s:rand(0.012,0.03), vx:rand(-0.03,0.03), vy:rand(-0.03,0.03), vz:rand(-0.03,0.03), ph:rand(0,6)}));
     const dropSc = scatter(inside, new THREE.SphereGeometry(1,16,12), new THREE.MeshStandardMaterial({color:0xcfefff, roughness:0.02, metalness:0.1, transparent:true, opacity:0.55}), drops);
     // astronaute
-    const astro = makePeople(inside, 1, {suit:true}); const as = {x:0.1, y:-0.2, z:-3.6, yaw:0.4, rx:0.3, w:0.12};
     // lumières
     inside.add(new THREE.HemisphereLight(0xeaf4ff, 0x8a9096, 0.6));
     const p1 = new THREE.PointLight(0xeef6ff, 3.5, 0, 1.4); p1.position.set(0,0.4,-1); inside.add(p1);
@@ -1784,13 +1788,11 @@ space: {
         const dr = p.drift*k; mod.position.set(dr*Math.sin(t*0.31), EYE + dr*Math.sin(t*0.23 + 1.3), dr*0.8*Math.sin(t*0.17 + 2.1));
         const kk = 0.25 + 0.75*k;
         for (const o of objs){ o.x += o.vx*dt*kk; o.y += o.vy*dt*kk; o.z += o.vz*dt*kk; o.rx += o.wx*dt*kk; o.ry += o.wy*dt*kk; o.rz += o.wz*dt*kk;
-          if (Math.abs(o.x) > 0.75){ o.vx *= -1; o.x = Math.sign(o.x)*0.75; } if (Math.abs(o.y) > 0.75){ o.vy *= -1; o.y = Math.sign(o.y)*0.75; } if (o.z > Z1-0.5 || o.z < Z0+0.5){ o.vz *= -1; o.z = clamp(o.z, Z0+0.5, Z1-0.5); }
-          const dd = Math.hypot(o.x, o.y, o.z); if (dd < 0.45){ o.vx += o.x/dd*0.02; o.vy += o.y/dd*0.02; o.vz += o.z/dd*0.02; } }
+          confine(o, 0.7, 1.1, Z0+0.6, Z1-0.6);
+          const dd = Math.hypot(o.x, o.y, o.z); if (dd < 0.45 && dd > 1e-3){ o.vx += o.x/dd*0.02; o.vy += o.y/dd*0.02; o.vz += o.z/dd*0.02; }
+          const sp = Math.hypot(o.vx, o.vy, o.vz); if (sp > 0.12){ o.vx *= 0.12/sp; o.vy *= 0.12/sp; o.vz *= 0.12/sp; } }
         objMeshes.forEach((sc,kI) => { sc.list.forEach((o,i) => sc.set(i,o)); sc.flush(); });
-        drops.forEach((o,i) => { o.x += o.vx*dt*kk; o.y += o.vy*dt*kk; o.z += o.vz*dt*kk; if (Math.abs(o.x) > 0.7) o.vx *= -1; if (Math.abs(o.y) > 0.7) o.vy *= -1; if (o.z > 2 || o.z < -5) o.vz *= -1; const w = 1 + 0.12*Math.sin(t*3 + o.ph); o.sx = o.s*w; o.sy = o.s/w; o.sz = o.s; dropSc.set(i,o); }); dropSc.flush();
-        if (p.astro === '1'){ as.yaw += as.w*0.6*dt*kk; as.rx += as.w*dt*kk; astro.set(0, as.x + 0.15*Math.sin(t*0.2), as.y + 0.1*Math.sin(t*0.27), as.z + 0.3*Math.sin(t*0.13), as.yaw, 0.8, 0.25, as.rx); }
-        else astro.set(0, 0, -50, 0, 0, 0, 0, 0, 0.001);
-        astro.flush();
+        drops.forEach((o,i) => { o.x += o.vx*dt*kk; o.y += o.vy*dt*kk; o.z += o.vz*dt*kk; confine(o, 0.75, 1.2, -6.2, 3.2); const w = 1 + 0.12*Math.sin(t*3 + o.ph); o.sx = o.s*w; o.sy = o.s/w; o.sz = o.s; dropSc.set(i,o); }); dropSc.flush();
       },
       onParam(key){ if (key === 'noise') startAmbience(); },
       audio(bus){
@@ -1824,6 +1826,7 @@ board: {
     const board = new THREE.Group(); board.position.set(0, EYE-0.12, -p.dist/100); faceEye(board); root.add(board);
     const panel = new THREE.Mesh(new RoundedBoxGeometry(W+0.08, H+0.08, 0.035, 4, 0.025), std(0x1b2027, 0.55, 0.25)); panel.position.z = -0.018; shade(panel); board.add(panel);
     const rim = new THREE.Mesh(new RoundedBoxGeometry(W+0.1, H+0.1, 0.02, 4, 0.03), std(0x5b6670, 0.3, 0.8)); rim.position.z = -0.03; board.add(rim);
+    board.updateMatrix(); const boardInv = board.matrix.clone().invert();
     const btns = [], housingG = new THREE.TorusGeometry(0.031, 0.006, 10, 32), capG = new THREE.CylinderGeometry(0.025, 0.025, 0.012, 32); capG.rotateX(Math.PI/2);
     const addBtn = (x, y, ring) => { const hsg = new THREE.Mesh(housingG, std(0x8c96a0, 0.3, 0.9)); hsg.position.set(x,y,0.003); board.add(hsg); const mat = new THREE.MeshStandardMaterial({color:0x2a3038, emissive:0x000000, roughness:0.3, metalness:0.1}); const cap = new THREE.Mesh(capG, mat); cap.position.set(x,y,0.009); board.add(cap); btns.push({x, y, ring, cap, mat, press:0, flash:0}); };
     addBtn(0,0,0);
@@ -1852,7 +1855,7 @@ board: {
         if (p.mode === 'periph') centerCard.update(dt, 1.5);
         for (const b of btns){ b.press = Math.max(0, b.press - dt*4); b.cap.position.z = 0.009 - 0.006*b.press; if (b.flash > 0){ b.flash -= dt; b.mat.emissive.copy(WHITE); b.mat.emissiveIntensity = 3*Math.max(0,b.flash/0.18); if (b.flash <= 0) off(b); } }
         // contacts (retour tactile même sur bouton éteint)
-        for (const e of IN.eff){ if (!allowed(e,p)) continue; board.worldToLocal(_l.copy(e.tip)); const touch = e.kind === 'mouse' ? e.edge : (_l.z < 0.03 && _l.z > -0.06);
+        for (const e of IN.eff){ if (!allowed(e,p)) continue; _l.copy(e.tip).applyMatrix4(boardInv); const touch = e.kind === 'mouse' ? e.edge : (_l.z < 0.03 && _l.z > -0.06);
           if (!touch) { e._bt = null; continue; }
           let hitB = null, best = 0.042; for (const b of btns){ if (!b.cap.visible) continue; const d = Math.hypot(_l.x-b.x, _l.y-b.y); if (d < best){ best = d; hitB = b; } }
           if (!hitB || e._bt === hitB) continue; e._bt = hitB; hitB.press = 1; pulse(e, 0.35, 25);
@@ -1908,7 +1911,7 @@ catchball: {
       const v = T.clone().sub(P0).divideScalar(tau).addScaledVector(acc, -0.5*tau);
       const col = p.mode === 'color' ? (Math.random() < 0.5 ? 'L' : 'R') : null;
       b.m.material.color.set(col === 'L' ? 0x6aa8ff : col === 'R' ? 0xff6a6a : 0xffffff); b.m.material.opacity = 1;
-      Object.assign(b, {on:true, pos:P0, vel:v, acc, r, col, state:'fly', t:0, arriveX:T.x, hist:[]}); b.m.scale.setScalar(r); b.m.visible = true; b.sh.visible = true;
+      Object.assign(b, {on:true, pos:P0, prevPos:P0.clone(), vel:v, acc, r, col, state:'fly', t:0, arriveX:T.x, hist:[]}); b.m.scale.setScalar(r); b.m.visible = true; b.sh.visible = true;
       blip(160, {to:90, dur:0.18, gain:0.2, type:'sine'}); };
     const _v = new THREE.Vector3(), _c = new THREE.Vector3();
     return {
@@ -1923,12 +1926,12 @@ catchball: {
         if (active){ nextT -= dt; if (!charge && nextT < 0.45){ charge = p.traj === 'mixed' ? pick(launchers) : launchers[1]; } if (charge){ charge.ring.material.emissiveIntensity = 0.6 + 4*(1 - Math.max(0,nextT)/0.45); } if (nextT <= 0){ launch(charge || launchers[1]); charge.ring.material.emissiveIntensity = 0.6; charge = null; nextT = p.rate; } }
         for (const b of balls){ if (!b.on) continue; b.t += dt;
           if (b.state === 'fly'){
-            b.vel.addScaledVector(b.acc, dt); b.pos.addScaledVector(b.vel, dt); b.m.position.copy(b.pos); b.m.rotation.x += dt*8; b.m.rotation.y += dt*5;
+            b.prevPos = (b.prevPos || new THREE.Vector3()).copy(b.pos); b.vel.addScaledVector(b.acc, dt); b.pos.addScaledVector(b.vel, dt); b.m.position.copy(b.pos); b.m.rotation.x += dt*8; b.m.rotation.y += dt*5;
             b.hist.unshift(b.pos.clone()); if (b.hist.length > 12) b.hist.pop(); b.trail.forEach((t,i) => { const h = b.hist[(i+1)*3]; t.visible = !!h; if (h){ t.position.copy(h); t.scale.setScalar(b.r*(0.85 - i*0.15)); t.material.opacity = 0.18 - i*0.04; } });
             // interception
             for (const e of IN.eff){ if (!allowed(e,p)) continue; let hit = false;
               if (e.kind === 'mouse'){ if (e.edge){ _v.copy(b.pos).sub(e.ro); const along = _v.dot(e.rd); _c.copy(e.ro).addScaledVector(e.rd, along); hit = along > 0 && _c.distanceTo(b.pos) < b.r + 0.06; } }
-              else hit = e.tip.distanceTo(b.pos) < b.r + (e.kind === 'hand' ? 0.085 : 0.065);
+              else { const R = b.r + (e.kind === 'hand' ? 0.09 : 0.075); const a = b.prevPos || b.pos; hit = distSeg(e.tip, a, b.pos) < R || distSeg(e.palm, a, b.pos) < R + 0.02; }
               if (!hit) continue;
               const side = b.arriveX < 0 ? 'L' : 'R'; ST.addHit(b.t, side, 'c', e.side, e.kind); ST.sideN[side]++; ST.sideOK[side]++;
               if (b.col && e.kind !== 'mouse' && ((b.col === 'L') !== (e.side === 'left'))){ ST.extra.wrong++; blip(300, {to:200, dur:0.2, gain:0.15, type:'triangle'}); } else blip(880, {to:1500, dur:0.12, gain:0.25});
@@ -2143,7 +2146,7 @@ depthreach: {
         if (!ring){
           for (const e of IN.eff){ if (!allowed(e,p)) continue; let touched = -1;
             if (e.kind === 'mouse'){ if (e.edge){ let best = 1e9; st.set.forEach((s,i) => { _l.copy(s.m.position).sub(e.ro); const al = _l.dot(e.rd); const dd = _l.addScaledVector(e.rd, -al).length(); if (dd < s.r*1.3 && al < best){ best = al; touched = i; } }); } }
-            else st.set.forEach((s,i) => { if (e.tip.distanceTo(s.m.position) < s.r + 0.012) touched = i; });
+            else st.set.forEach((s,i) => { if (e.tip.distanceTo(s.m.position) < s.r + 0.015) touched = i; });
             if (touched < 0) continue;
             const ok = touched === st.idx; const s = st.set[touched];
             if (ok){ ST.addHit(st.t, s.m.position.x < 0 ? 'L' : 'R', 'c', e.side, e.kind); blip(900, {to:1400, dur:0.12, gain:0.22}); pulse(e, 0.8, 50); } else { ST.miss++; blip(240, {to:170, dur:0.22, gain:0.15, type:'triangle'}); pulse(e, 0.3, 90); }
@@ -2151,9 +2154,9 @@ depthreach: {
             st.phase = 'pause'; st.t = 0; setTimeout(() => { st.set.forEach(q => { q.m.visible = false; q.m.material.emissiveIntensity = 0.15; }); }, 450); draw(); break; }
         } else {
           for (const e of IN.eff){ if (!allowed(e,p)) continue;
-            if (!holder && e.edge){ const near = e.kind === 'mouse' ? (() => { _l.copy(ball.position).sub(e.ro); const al = _l.dot(e.rd); return _l.addScaledVector(e.rd, -al).length() < 0.05; })() : e.tip.distanceTo(ball.position) < 0.07; if (near){ holder = e; pulse(e, 0.5, 30); blip(520, {dur:0.06, gain:0.12}); } }
+            if (!holder && e.edge){ const near = e.kind === 'mouse' ? (() => { _l.copy(ball.position).sub(e.ro); const al = _l.dot(e.rd); return _l.addScaledVector(e.rd, -al).length() < 0.05; })() : (e.tip.distanceTo(ball.position) < 0.08 || e.palm.distanceTo(ball.position) < 0.1); if (near){ holder = e; pulse(e, 0.5, 30); blip(520, {dur:0.06, gain:0.12}); } }
             if (holder === e && ((e.kind !== 'mouse' && e.release) || (e.kind === 'mouse' && e.edge && st.grabbed))){
-              _l.copy(ball.position); const rl = rg.worldToLocal(_l.clone()); const lat = Math.hypot(rl.x, rl.y), dep = Math.abs(rl.z); const err = Math.hypot(lat, dep);
+              rg.updateMatrix(); const rl = ball.position.clone().applyMatrix4(rg.matrix.clone().invert()); const lat = Math.hypot(rl.x, rl.y), dep = Math.abs(rl.z); const err = Math.hypot(lat, dep);
               const ok = lat < p.ringSize/200*0.75 && dep < 0.03; ST.extra.place.push(err); ST.extra.depthErr.push(dep);
               if (ok){ ST.addHit(st.t, ringPos.x < 0 ? 'L' : 'R', 'c', e.side, e.kind); blip(880, {to:1500, dur:0.15, gain:0.25}); pulse(e, 1, 70); rg.material.emissive.set(0x4ade80); } else { ST.miss++; blip(240, {to:170, dur:0.22, gain:0.15, type:'triangle'}); rg.material.emissive.set(0xff5a5a); }
               holder = null; st.grabbed = false; st.phase = 'pause'; st.t = 0; setTimeout(() => rg.material.emissive.set(0x38bdf8), 600); draw(); break; }
@@ -2480,7 +2483,7 @@ btnVR.onclick = async () => {
   }catch(e){ toast('Impossible de démarrer la VR : ' + (e.message || e)); }
 };
 function onXREnd(){ btnVR.textContent = 'Entrer en VR'; anchor.position.set(0,0,0); anchor.rotation.set(0,0,0); gainPivot.rotation.set(0,0,0); camera.position.set(0,EYE,0); camera.quaternion.identity(); camera.rotation.order = 'YXZ'; if (S.state !== 'idle') killSession('Sortie de la VR'); resize(); }
-const ctrls = [], hands = [], lasers = [], tips = [];
+const ctrls = [], hands = [], lasers = [], tips = [], grips = [];
 const cmf = new XRControllerModelFactory(), hmf = new XRHandModelFactory();
 for (const i of [0,1]){
   const e = IN.eff[i], c = renderer.xr.getController(i);
@@ -2492,30 +2495,32 @@ for (const i of [0,1]){
   const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-1)]);
   const laser = new THREE.Line(lg, new THREE.LineBasicMaterial({color:0x7dd3fc, transparent:true, opacity:0.85, toneMapped:false})); laser.visible = false; c.add(laser); lasers.push(laser);
   scene.add(c); ctrls.push(c);
-  const grip = renderer.xr.getControllerGrip(i); try{ grip.add(cmf.createControllerModel(grip)); }catch(err){} scene.add(grip);
+  const grip = renderer.xr.getControllerGrip(i); try{ grip.add(cmf.createControllerModel(grip)); }catch(err){} scene.add(grip); grips.push(grip);
   const h = renderer.xr.getHand(i); try{ h.add(hmf.createHandModel(h, 'mesh')); }catch(err){} scene.add(h); hands.push(h);
   const tip = new THREE.Mesh(new THREE.SphereGeometry(0.008,16,12), new THREE.MeshBasicMaterial({color:0x7dd3fc, toneMapped:false, transparent:true, opacity:0.9})); tip.visible = false; scene.add(tip); tips.push(tip);
 }
-const _iq = new THREE.Quaternion(), _ray = new THREE.Raycaster();
+const _iq = new THREE.Quaternion(), _ray = new THREE.Raycaster(), _wInv = new THREE.Matrix4();
 function updateInput(dt){
   const xr = renderer.xr.isPresenting;
   for (const e of IN.eff){
     e.prev.copy(e.tip);
     if (xr){ e.active = false;
       if (e.src){ const c = ctrls[e.i]; c.getWorldPosition(e.ro); c.getWorldQuaternion(_iq); e.rd.set(0,0,-1).applyQuaternion(_iq);
-        if (e.src.hand){ const j = hands[e.i].joints && hands[e.i].joints['index-finger-tip']; if (j && j.visible){ j.getWorldPosition(e.tip); e.active = true; } }
-        else { e.tip.copy(e.ro).addScaledVector(e.rd, 0.02); e.active = true; } } }
+        if (e.src.hand){ const J = hands[e.i].joints || {}, j = J['index-finger-tip'], pm = J['middle-finger-metacarpal'] || J['wrist']; if (j && j.visible){ j.getWorldPosition(e.tip); e.active = true; if (pm && pm.visible) pm.getWorldPosition(e.palm); else e.palm.copy(e.tip); } }
+        else { e.tip.copy(e.ro).addScaledVector(e.rd, 0.02); e.active = true; grips[e.i].getWorldPosition(e.palm); } }
+      if (e.active){ e.tipW.copy(e.tip); world.updateWorldMatrix(true, false); _wInv.copy(world.matrixWorld).invert(); e.tip.applyMatrix4(_wInv); e.palm.applyMatrix4(_wInv); e.ro.applyMatrix4(_wInv); e.rd.transformDirection(_wInv); } }
     else if (e.i === 1 && IN.mouse.has && inst && inst.interactive){
       const m = IN.mouse; _ray.setFromCamera(m.ndc, camera); e.ro.copy(_ray.ray.origin); e.rd.copy(_ray.ray.direction);
+      world.updateWorldMatrix(true, false); _wInv.copy(world.matrixWorld).invert(); e.ro.applyMatrix4(_wInv); e.rd.transformDirection(_wInv);
       const d = inst.deskTip ? inst.deskTip(e.ro, e.rd) : 0.55; e.tip.copy(e.ro).addScaledVector(e.rd, d);
-      e.active = true; e.kind = 'mouse'; e.side = 'right'; e.select = m.down; if (m.edge){ e.edge = true; m.edge = false; } if (m.rel){ e.release = true; m.rel = false; } }
+      e.palm.copy(e.tip); e.tipW.copy(e.tip); e.active = true; e.kind = 'mouse'; e.side = 'right'; e.select = m.down; if (m.edge){ e.edge = true; m.edge = false; } if (m.rel){ e.release = true; m.rel = false; } }
     else e.active = false;
     e.vel.subVectors(e.tip, e.prev).divideScalar(Math.max(dt, 1e-3));
   }
 }
 function updateInputVisuals(){
   const xr = renderer.xr.isPresenting, inter = inst && inst.interactive;
-  IN.eff.forEach((e,i) => { lasers[i].visible = !!(xr && inter && inst.useRay && e.src && e.active); lasers[i].scale.z = IN.rayLen || 3; tips[i].visible = !!(inter && e.active && e.kind !== 'mouse'); tips[i].position.copy(e.tip); });
+  IN.eff.forEach((e,i) => { lasers[i].visible = !!(xr && inter && inst.useRay && e.src && e.active); lasers[i].scale.z = IN.rayLen || 3; tips[i].visible = !!(inter && e.active && e.kind !== 'mouse'); tips[i].position.copy(e.tipW); });
 }
 function clearEdges(){ IN.eff.forEach(e => { e.edge = false; e.release = false; }); }
 let prevA = false, prevB = false;
@@ -2560,7 +2565,7 @@ renderer.setAnimationLoop(() => {
 resize();
 applyFix(); applyMask(); refreshButtons(); renderJournal();
 renderCards(); $('#sceneInfo').textContent = 'Chargement de la scène…';
-window.VV = { S, P, G, HT, SCENES, IN, camera, get inst(){ return inst; }, loadScene, look:(y,p)=>{ yaw = y; pitch = p; } };
+window.VV = { S, P, G, HT, SCENES, IN, camera, anchor, get inst(){ return inst; }, loadScene, look:(y,p)=>{ yaw = y; pitch = p; } };
 let started = false;
 window.vvStart = () => { if (started) return; started = true; requestScene('reef'); };
 if (!$('#safety').classList.contains('show')) window.vvStart();
