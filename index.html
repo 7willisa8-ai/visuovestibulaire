@@ -132,7 +132,8 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
   <div class="kbd">
     Clavier : <kbd>Espace</kbd> démarrer / pause · <kbd>S</kbd> arrêt progressif · <kbd>X</kbd> arrêt immédiat · <kbd>M</kbd> marquer · <kbd>R</kbd> recentrer · <kbd>H</kbd> panneau<br>
     Manettes : <kbd>Gâchette</kbd> pause / reprise · <kbd>Grip</kbd> arrêt progressif · <kbd>A</kbd>/<kbd>X</kbd> marquer · <kbd>B</kbd>/<kbd>Y</kbd> recentrer<br>
-    Téléphone : double-tap pour quitter le mode casque
+    Téléphone : double-tap pour quitter le mode casque<br>
+    Coordination œil-main : <kbd>Gâchette</kbd> ou pincement = action · <kbd>Grip</kbd> = pause · sur ordinateur : clic gauche = action, clic droit glissé ou flèches = regarder
   </div>
 
   <details>
@@ -274,6 +275,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Sky } from 'three/addons/objects/Sky.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as BGU from 'three/addons/utils/BufferGeometryUtils.js';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 
 /* =====================================================================
    MOTEUR
@@ -677,11 +680,60 @@ function birds(bus, rate=1){ let nb = 1; return { update(dt){ nb -= dt; if (nb >
   let pan = null; if (audioCtx.createStereoPanner){ pan = audioCtx.createStereoPanner(); pan.pan.value = rand(-0.9,0.9); pan.connect(bus); }
   for (let i=0;i<n;i++){ const t = t0 + i*rand(0.08,0.16), o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.setValueAtTime(f0*rand(0.9,1.1), t); o.frequency.exponentialRampToValueAtTime(f0*rand(1.2,1.6), t+0.06); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.05,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.08); o.connect(g); g.connect(pan || bus); o.start(t); o.stop(t+0.1); } } }; }
 
+/* ---------- entrées : mains, manettes, souris ---------- */
+const IN = { eff:[0,1].map(i => ({i, active:false, kind:'none', side:i === 0 ? 'left' : 'right', tip:new THREE.Vector3(), prev:new THREE.Vector3(), vel:new THREE.Vector3(), ro:new THREE.Vector3(), rd:new THREE.Vector3(0,0,-1), select:false, edge:false, release:false, src:null, _bt:null})),
+  mouse:{has:false, down:false, edge:false, rel:false, ndc:new THREE.Vector2()}, rayLen:3 };
+function allowed(e, p){ if (!e.active) return false; if (e.kind === 'mouse') return true; return !p.hand || p.hand === 'both' || p.hand === e.side; }
+function pulse(e, v=0.6, ms=40){ try{ const a = e.src && e.src.gamepad && e.src.gamepad.hapticActuators && e.src.gamepad.hapticActuators[0]; if (a && a.pulse) a.pulse(v, ms); }catch(err){} }
+const mean = a => a.length ? a.reduce((x,y) => x+y, 0)/a.length : 0;
+const f2 = v => (v || 0).toFixed(2).replace('.', ',');
+function makeStats(){ return { hits:0, miss:0, err:0, cr:0, rts:[], side:{L:[],R:[]}, zone:{c:[],p:[]}, hand:{left:0,right:0}, sideN:{L:0,R:0}, sideOK:{L:0,R:0}, extra:{},
+  reset(){ Object.assign(this, {hits:0, miss:0, err:0, cr:0, rts:[], side:{L:[],R:[]}, zone:{c:[],p:[]}, hand:{left:0,right:0}, sideN:{L:0,R:0}, sideOK:{L:0,R:0}}); },
+  n(){ return this.hits + this.miss; },
+  addHit(rt, side, zone, hand, kind){ this.hits++; this.rts.push(rt); this.side[side].push(rt); this.zone[zone].push(rt); if (kind !== 'mouse') this.hand[hand === 'left' ? 'left' : 'right']++; } }; }
+function makeScore(w=1, h=0.2){
+  const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024*h/w); const g = c.getContext('2d');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:t, transparent:true, toneMapped:false, fog:false, depthWrite:false}));
+  return { mesh, draw(cols){ const W = c.width, H = c.height; g.clearRect(0,0,W,H); g.fillStyle = 'rgba(6,10,18,.74)'; rrect(g,4,4,W-8,H-8,Math.min(40,H/3)); g.fill(); g.strokeStyle = 'rgba(125,211,252,.35)'; g.lineWidth = 3; rrect(g,4,4,W-8,H-8,Math.min(40,H/3)); g.stroke();
+    const n = cols.length; cols.forEach(([lab,val,col],i) => { const x = W*(i+0.5)/n; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#94a3b8'; g.font = `600 ${Math.round(H*0.19)}px system-ui,Arial`; g.fillText(lab, x, H*0.32); g.fillStyle = col; g.font = `bold ${Math.round(H*0.33)}px system-ui,Arial`; g.fillText(String(val), x, H*0.7); }); t.needsUpdate = true; } };
+}
+const _pn = new THREE.Vector3(), _pp = new THREE.Vector3(), _pq = new THREE.Quaternion();
+function planeHit(obj, ro, rd, def=0.55){ obj.getWorldPosition(_pp); obj.getWorldQuaternion(_pq); _pn.set(0,0,1).applyQuaternion(_pq); const d = rd.dot(_pn); if (Math.abs(d) < 1e-4) return def; const t = _pp.sub(ro).dot(_pn)/d; return t > 0 ? t : def; }
+const EXBG = {key:'bg', label:'Décor (double tâche visuo-vestibulaire)', type:'select', value:'studio', rebuild:true, options:[['studio','Salle calme'],['stripes','Bandes en rotation'],['stars','Flux d’étoiles'],['space','Espace en rotation']]};
+const EXBGS = {key:'bgSpeed', label:'Vitesse du décor', unit:'', min:0, max:10, step:1, value:0, hint:'0 = immobile · bandes ×6 °/s · étoiles ×1 m/s · espace ×2 °/s'};
+function exEnv(root, p){
+  const out = {bg:new THREE.Color('#2a323c'), fog:null, env:roomEnv(), exposure:1, upd:() => {}, audio:null};
+  root.add(new THREE.HemisphereLight(0xeef4ff, 0x3a3f46, 0.7));
+  sunLight(root, {dir:[2.5,8,3.5], intensity:1.8, extent:3, target:[0,0,-0.5]});
+  const platform = () => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.45,0.06,64), pbr(TX.metal(), [3,3], {rough:0.4, metal:0.7, color:0x5a6470})); pl.position.y = -0.03; shade(pl,false,true); root.add(pl); const rl = new THREE.Mesh(new THREE.TorusGeometry(1.42,0.012,8,96), new THREE.MeshStandardMaterial({color:0x111111, emissive:0x38bdf8, emissiveIntensity:1.5})); rl.rotation.x = Math.PI/2; root.add(rl); };
+  if (p.bg === 'studio'){
+    root.add(skyDome([[0,'#1e2631'],[0.45,'#4a5766'],[0.5,'#596675'],[1,'#181e25']], 40));
+    const fl = new THREE.Mesh(new THREE.CircleGeometry(10,64), pbr(TX.wood(10,'#8a6a48'), [8,8], {rough:0.42})); fl.rotation.x = -Math.PI/2; shade(fl,false,true); root.add(fl);
+    const rl = new THREE.Mesh(new THREE.RingGeometry(1.2,1.23,128), new THREE.MeshBasicMaterial({color:0xe8e8e8, toneMapped:false})); rl.rotation.x = -Math.PI/2; rl.position.y = 0.004; root.add(rl);
+    for (let i=0;i<12;i++){ const a = i/12*Math.PI*2, pn = new THREE.Mesh(new RoundedBoxGeometry(2.4,3.2,0.12,3,0.06), pbr(TX.fabric('#46515e'), [2,3], {rough:1})); pn.position.set(Math.sin(a)*8, 1.7, -Math.cos(a)*8); pn.lookAt(0,1.7,0); root.add(pn); const lt = new THREE.Mesh(new THREE.BoxGeometry(1.8,0.04,0.04), new THREE.MeshStandardMaterial({color:0xffffff, emissive:0xfff3e0, emissiveIntensity:1.5})); lt.position.set(Math.sin(a)*7.9, 3.35, -Math.cos(a)*7.9); lt.lookAt(0,3.35,0); root.add(lt); }
+    out.bg.set('#3b4652'); out.fog = new THREE.Fog('#3b4652', 9, 30); out.audio = layers([{type:'brown', freq:140, gain:0.06}]);
+  } else if (p.bg === 'stripes'){
+    platform(); const ss = stripeSphere({radius:10, axis:'yaw', cycles:20, contrast:0.45}); ss.group.position.y = EYE; root.add(ss.group); out.bg.set(gray(0.42));
+    out.upd = (dt,k) => { ss.sph.rotation.y += deg(p.bgSpeed*6)*k*dt; };
+  } else if (p.bg === 'stars'){
+    platform(); const fp = makeFlowPoints({n:2500, R:20, size:0.12}); fp.pts.position.y = EYE; root.add(fp.pts); out.bg.set('#03050a'); out.fog = new THREE.Fog('#03050a', 3, 20);
+    out.upd = (dt,k) => fp.step(0,0,p.bgSpeed*k*dt,0); out.audio = layers([{type:'brown', freq:90, gain:0.25}]);
+  } else {
+    platform(); const sp = new THREE.Group(); sp.position.y = EYE; root.add(sp);
+    const n = 3000, pos = new Float32Array(n*3); for (let i=0;i<n;i++){ const v = new THREE.Vector3().randomDirection().multiplyScalar(60); pos.set([v.x,v.y,v.z], i*3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3)); sp.add(new THREE.Points(g, new THREE.PointsMaterial({size:2, sizeAttenuation:false, transparent:true, depthWrite:false, fog:false, toneMapped:false})));
+    const pl = new THREE.Mesh(new THREE.SphereGeometry(12,48,32), new THREE.MeshStandardMaterial({color:0x2a6fb5, roughness:0.6, emissive:0x0a1e40, emissiveIntensity:0.6})); pl.position.set(-25,-14,-40); sp.add(pl);
+    out.bg.set('#000000'); out.upd = (dt,k) => { sp.rotation.z += deg(p.bgSpeed*2)*k*dt; sp.rotation.y += deg(p.bgSpeed*0.7)*k*dt; }; out.audio = layers([{type:'pink', filter:'lowpass', freq:5000, gain:0.05},{type:'brown', freq:110, gain:0.15}]);
+  }
+  return out;
+}
+
 /* =====================================================================
    SCÈNES
    build(p) -> { root, head?, background, fog, env?, exposure?, update(dt,k), onParam?, audio?, onStart?, taskResult?, hud?, dispose? }
    ===================================================================== */
-const CATS = ['Flux optique','Profondeur','Environnements','Interaction'];
+const CATS = ['Flux optique','Profondeur','Environnements','Interaction','Coordination œil-main'];
 const SCENES = {
 
 /* ====================== RÉCIF SOUS-MARIN ====================== */
@@ -1753,6 +1805,367 @@ space: {
   }
 },
 
+/* ====================== COORDINATION ŒIL-MAIN : TABLEAU DE RÉACTION ====================== */
+board: {
+  cat:'Coordination œil-main', name:'Tableau de réaction', tag:'Mains · réaction · périphérie', interactive:true,
+  info:'Panneau de boutons lumineux à portée de main : toucher le plus vite possible chaque bouton qui s’allume (bout de l’index ou pointe de la manette). Modes vitesse, temps de réaction, go / no-go et attention périphérique avec lecture centrale à voix haute. Temps de réaction mesuré par côté (gauche / droite), par zone (centre / périphérie) et par main. Sur ordinateur : clic sur le bouton.',
+  params:[
+    {key:'mode', label:'Mode', type:'select', value:'speed', options:[['speed','Vitesse (enchaînement continu)'],['react','Temps de réaction (délai aléatoire)'],['gonogo','Go / No-go (vert = toucher, rouge = s’abstenir)'],['periph','Attention périphérique + lecture centrale']]},
+    {key:'zone', label:'Zone des cibles', type:'select', value:'all', options:[['all','Tout le panneau'],['center','Centre'],['periph','Périphérie'],['left','Moitié gauche'],['right','Moitié droite'],['up','Moitié haute'],['down','Moitié basse']]},
+    {key:'dist', label:'Distance du panneau', unit:'cm', min:30, max:80, step:1, value:48, hint:'à ajuster à la longueur de bras du patient'},
+    {key:'size', label:'Taille du panneau', unit:'cm', min:50, max:140, step:5, value:90, levels:[60,75,90,110,130]},
+    {key:'life', label:'Durée d’allumage maximale', unit:'s', min:0.5, max:6, step:0.25, value:3, levels:[4,3,2,1.5,1]},
+    {key:'hand', label:'Main autorisée', type:'select', value:'both', options:[['both','Les deux'],['left','Gauche seulement'],['right','Droite seulement']]},
+    EXBG, EXBGS,
+  ],
+  build(p){
+    const root = new THREE.Group(), E = exEnv(root, p);
+    const W = p.size/100, H = W*0.72;
+    const board = new THREE.Group(); board.position.set(0, EYE-0.12, -p.dist/100); faceEye(board); root.add(board);
+    const panel = new THREE.Mesh(new RoundedBoxGeometry(W+0.08, H+0.08, 0.035, 4, 0.025), std(0x1b2027, 0.55, 0.25)); panel.position.z = -0.018; shade(panel); board.add(panel);
+    const rim = new THREE.Mesh(new RoundedBoxGeometry(W+0.1, H+0.1, 0.02, 4, 0.03), std(0x5b6670, 0.3, 0.8)); rim.position.z = -0.03; board.add(rim);
+    const btns = [], housingG = new THREE.TorusGeometry(0.031, 0.006, 10, 32), capG = new THREE.CylinderGeometry(0.025, 0.025, 0.012, 32); capG.rotateX(Math.PI/2);
+    const addBtn = (x, y, ring) => { const hsg = new THREE.Mesh(housingG, std(0x8c96a0, 0.3, 0.9)); hsg.position.set(x,y,0.003); board.add(hsg); const mat = new THREE.MeshStandardMaterial({color:0x2a3038, emissive:0x000000, roughness:0.3, metalness:0.1}); const cap = new THREE.Mesh(capG, mat); cap.position.set(x,y,0.009); board.add(cap); btns.push({x, y, ring, cap, mat, press:0, flash:0}); };
+    addBtn(0,0,0);
+    [[6,0.25],[10,0.5],[14,0.75],[18,1]].forEach(([n,r],k) => { for (let j=0;j<n;j++){ const a = j/n*Math.PI*2 + k*0.35; addBtn(Math.cos(a)*r*W*0.45, Math.sin(a)*r*H*0.45, k+1); } });
+    const centerCard = new TextCard({w:0.09, h:0.07, mode:'single', bg:'#0d1a26', fg:'#e6f4ff', border:'#38bdf8'}); centerCard.mesh.position.set(0,0,0.016); board.add(centerCard.mesh); centerCard.mesh.visible = p.mode === 'periph';
+    if (p.mode === 'periph'){ btns[0].cap.visible = false; }
+    const sb = makeScore(0.9, 0.16); sb.mesh.position.set(0, H/2 + 0.16, 0); board.add(sb.mesh);
+    const zoneOK = b => { if (p.mode === 'periph' && b.ring < 3) return false; switch (p.zone){ case 'center': return b.ring <= 2; case 'periph': return b.ring >= 3; case 'left': return b.x < -0.01; case 'right': return b.x > 0.01; case 'up': return b.y > 0.01; case 'down': return b.y < -0.01; default: return true; } };
+    const ST = makeStats();
+    const st = {cur:null, wait:1, last:-1};
+    const GREEN = new THREE.Color(0x22ff88), RED = new THREE.Color(0xff3344), WHITE = new THREE.Color(0xffffff), OFF = new THREE.Color(0x000000);
+    const draw = () => sb.draw([['Touchés', ST.hits, '#4ade80'], ['Manqués', ST.miss, '#fca5a5'], ['TR moyen', ST.rts.length ? f2(mean(ST.rts))+' s' : '—', '#e2e8f0']].concat(p.mode === 'gonogo' ? [['Fausses alertes', ST.err, '#fbbf24']] : []));
+    draw();
+    const next = () => { st.cur = null; st.wait = p.mode === 'speed' ? 0.12 : p.mode === 'react' ? rand(0.7,2.2) : p.mode === 'gonogo' ? rand(0.5,1.4) : 0.3; };
+    const light = () => { const cand = btns.map((b,i) => i).filter(i => btns[i].cap.visible && zoneOK(btns[i]) && i !== st.last); if (!cand.length) return; const i = pick(cand); st.last = i; const red = p.mode === 'gonogo' && Math.random() < 0.3; st.cur = {i, b:btns[i], age:0, red}; btns[i].mat.emissive.copy(red ? RED : GREEN); btns[i].mat.emissiveIntensity = 2.6; };
+    const off = b => { b.mat.emissive.copy(OFF); };
+    const _l = new THREE.Vector3();
+    return {
+      root, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure,
+      deskTip(ro, rd){ return planeHit(board, ro, rd, 0.55); },
+      onStart(){ ST.reset(); next(); draw(); },
+      hud(){ return `✓${ST.hits} ✗${ST.miss}` + (ST.rts.length ? ` TR ${f2(mean(ST.rts))} s` : ''); },
+      taskResult(){ if (!ST.n()) return ''; let s = `Tableau ${ST.hits}/${ST.hits+ST.miss} · TR ${f2(mean(ST.rts))} s (G ${f2(mean(ST.side.L))} / D ${f2(mean(ST.side.R))} ; centre ${f2(mean(ST.zone.c))} / périph ${f2(mean(ST.zone.p))}) · main G ${ST.hand.left} / D ${ST.hand.right}`; if (p.mode === 'gonogo') s += ` · fausses alertes ${ST.err}, abstentions correctes ${ST.cr}`; return s; },
+      update(dt,k){
+        E.upd(dt,k);
+        if (p.mode === 'periph') centerCard.update(dt, 1.5);
+        for (const b of btns){ b.press = Math.max(0, b.press - dt*4); b.cap.position.z = 0.009 - 0.006*b.press; if (b.flash > 0){ b.flash -= dt; b.mat.emissive.copy(WHITE); b.mat.emissiveIntensity = 3*Math.max(0,b.flash/0.18); if (b.flash <= 0) off(b); } }
+        // contacts (retour tactile même sur bouton éteint)
+        for (const e of IN.eff){ if (!allowed(e,p)) continue; board.worldToLocal(_l.copy(e.tip)); const touch = e.kind === 'mouse' ? e.edge : (_l.z < 0.03 && _l.z > -0.06);
+          if (!touch) { e._bt = null; continue; }
+          let hitB = null, best = 0.042; for (const b of btns){ if (!b.cap.visible) continue; const d = Math.hypot(_l.x-b.x, _l.y-b.y); if (d < best){ best = d; hitB = b; } }
+          if (!hitB || e._bt === hitB) continue; e._bt = hitB; hitB.press = 1; pulse(e, 0.35, 25);
+          if (S.state === 'running' && st.cur && hitB === st.cur.b){
+            if (st.cur.red){ ST.err++; blip(180, {to:120, dur:0.25, gain:0.2, type:'square'}); pulse(e, 1, 120); }
+            else { ST.addHit(st.cur.age, hitB.x < 0 ? 'L' : 'R', hitB.ring <= 2 ? 'c' : 'p', e.side, e.kind); blip(700 + hitB.ring*90, {to:1100 + hitB.ring*90, dur:0.1, gain:0.22}); pulse(e, 0.8, 50); }
+            hitB.flash = 0.18; next(); draw();
+          }
+        }
+        const active = S.state === 'running' && k > 0.6;
+        if (!active){ if (st.cur){ off(st.cur.b); st.cur = null; st.wait = 0.8; } return; }
+        if (!st.cur){ st.wait -= dt; if (st.wait <= 0) light(); }
+        else { st.cur.age += dt; const lim = st.cur.red ? 1.2 : p.life; if (st.cur.age > lim){ if (st.cur.red) ST.cr++; else { ST.miss++; blip(240, {to:170, dur:0.2, gain:0.12, type:'triangle'}); } off(st.cur.b); next(); draw(); } }
+      },
+      audio: E.audio
+    };
+  }
+},
+
+/* ====================== INTERCEPTION DE BALLES ====================== */
+catchball: {
+  cat:'Coordination œil-main', name:'Interception de balles', tag:'Anticipation · profondeur · réflexes', interactive:true,
+  info:'Des balles sont lancées depuis le fond de la salle vers la zone de portée du patient : les attraper ou les frapper avec la main ou la manette. Trajectoires droites, en cloche ou à effet ; mode couleur → main (bleu = gauche, rouge = droite). Travail de l’anticipation, de la vision stéréoscopique et des réflexes ; mesures par côté d’arrivée et par main. Sur ordinateur : cliquer sur la balle.',
+  params:[
+    {key:'mode', label:'Consigne', type:'select', value:'catch', options:[['catch','Attraper'],['hit','Frapper (renvoyer)'],['color','Couleur → main (bleu = gauche, rouge = droite)']]},
+    {key:'speed', label:'Vitesse des balles', unit:'m/s', min:2, max:12, step:0.5, value:4, levels:[3,4,5.5,7,9]},
+    {key:'traj', label:'Trajectoire', type:'select', value:'arc', options:[['straight','Droite'],['arc','En cloche'],['curve','Avec effet (courbe latérale)'],['mixed','Mélangée, lanceurs multiples']]},
+    {key:'spread', label:'Dispersion latérale d’arrivée', unit:'cm', min:0, max:70, step:5, value:30, levels:[15,25,35,50,65]},
+    {key:'rate', label:'Intervalle entre balles', unit:'s', min:0.8, max:5, step:0.1, value:2.2, levels:[3,2.4,1.9,1.4,1.0]},
+    {key:'ball', label:'Taille des balles', unit:'cm', min:5, max:16, step:1, value:10, levels:[13,11,9,8,6]},
+    {key:'hand', label:'Main autorisée', type:'select', value:'both', options:[['both','Les deux'],['left','Gauche seulement'],['right','Droite seulement']]},
+    EXBG, EXBGS,
+  ],
+  build(p){
+    const root = new THREE.Group(), E = exEnv(root, p);
+    const tennis = cached('tennis', () => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d7f02a'; g.fillRect(0,0,256,128); for (let i=0;i<1500;i++){ g.fillStyle = `rgba(${Math.random()<.5?'255,255,255':'120,140,0'},${Math.random()*0.25})`; g.fillRect(Math.random()*256, Math.random()*128, 2, 2); } g.strokeStyle = '#f4f4ee'; g.lineWidth = 6; for (const o of [0,128]){ g.beginPath(); for (let x=0;x<=256;x+=4) g.lineTo(x, 64 + Math.sin((x+o)/256*Math.PI*2)*34); g.stroke(); } return c; });
+    const balls = [], POOL = 8;
+    const bTex = tx(tennis,[1,1]);
+    for (let i=0;i<POOL;i++){ const m = new THREE.Mesh(new THREE.SphereGeometry(1,32,20), new THREE.MeshStandardMaterial({map:bTex, roughness:0.75, transparent:true})); m.visible = false; shade(m,true,false); root.add(m);
+      const sh = new THREE.Mesh(new THREE.CircleGeometry(1,24), new THREE.MeshBasicMaterial({map:glowTex(), color:0x000000, transparent:true, opacity:0.4, depthWrite:false})); sh.rotation.x = -Math.PI/2; sh.visible = false; root.add(sh);
+      const trail = Array.from({length:4}, () => { const t = new THREE.Mesh(new THREE.SphereGeometry(1,12,8), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.15, depthWrite:false, toneMapped:false})); t.visible = false; root.add(t); return t; });
+      balls.push({m, sh, trail, hist:[], on:false}); }
+    const launchers = [-2.2, 0, 2.2].map(x => { const g = new THREE.Group(); g.position.set(x, EYE+0.15, -7.5); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3,0.04,16,48), new THREE.MeshStandardMaterial({color:0x111111, emissive:0x38bdf8, emissiveIntensity:0.6})); g.add(ring); const core = new THREE.Mesh(new THREE.CircleGeometry(0.26,32), new THREE.MeshBasicMaterial({color:0x0b1622, toneMapped:false})); g.add(core); root.add(g); g.visible = p.traj === 'mixed' || x === 0; return {g, ring, x}; });
+    const sb = makeScore(1.2, 0.2); sb.mesh.position.set(0, EYE+0.75, -3); faceEye(sb.mesh); root.add(sb.mesh);
+    const ST = makeStats(); ST.extra.wrong = 0;
+    const draw = () => sb.draw([['Interceptées', ST.hits, '#4ade80'], ['Manquées', ST.miss, '#fca5a5'], ['Réussite', ST.hits+ST.miss ? Math.round(100*ST.hits/(ST.hits+ST.miss))+' %' : '—', '#e2e8f0']].concat(p.mode === 'color' ? [['Mauvaise main', ST.extra.wrong, '#fbbf24']] : []));
+    draw();
+    const G = 9.81*0.4; let nextT = 1.5, charge = null;
+    const launch = (L) => { const b = balls.find(x => !x.on); if (!b) return; const r = p.ball/200; const P0 = L.g.position.clone(); P0.z += 0.3;
+      const T = new THREE.Vector3(rand(-1,1)*p.spread/200, EYE - 0.28 + rand(-0.15,0.18), -0.38); const dist = P0.distanceTo(T), tau = dist/p.speed;
+      const kind = p.traj === 'mixed' ? pick(['straight','arc','curve']) : p.traj;
+      const acc = new THREE.Vector3(0, kind === 'arc' ? -G : 0, 0); if (kind === 'curve') acc.x = (Math.random()<0.5?-1:1)*rand(2.5,5)*(p.speed/5);
+      const v = T.clone().sub(P0).divideScalar(tau).addScaledVector(acc, -0.5*tau);
+      const col = p.mode === 'color' ? (Math.random() < 0.5 ? 'L' : 'R') : null;
+      b.m.material.color.set(col === 'L' ? 0x6aa8ff : col === 'R' ? 0xff6a6a : 0xffffff); b.m.material.opacity = 1;
+      Object.assign(b, {on:true, pos:P0, vel:v, acc, r, col, state:'fly', t:0, arriveX:T.x, hist:[]}); b.m.scale.setScalar(r); b.m.visible = true; b.sh.visible = true;
+      blip(160, {to:90, dur:0.18, gain:0.2, type:'sine'}); };
+    const _v = new THREE.Vector3(), _c = new THREE.Vector3();
+    return {
+      root, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure,
+      deskTip(ro, rd){ return 1.5; },
+      onStart(){ ST.reset(); ST.extra.wrong = 0; nextT = 1.2; draw(); },
+      hud(){ return `✓${ST.hits} ✗${ST.miss}`; },
+      taskResult(){ const n = ST.hits + ST.miss; if (!n) return ''; return `Interception ${ST.hits}/${n} (${Math.round(100*ST.hits/n)} %) · côté G ${ST.sideOK.L}/${ST.sideN.L} · D ${ST.sideOK.R}/${ST.sideN.R} · main G ${ST.hand.left} / D ${ST.hand.right}` + (p.mode === 'color' ? ` · mauvaise main ${ST.extra.wrong}` : ''); },
+      update(dt,k){
+        E.upd(dt,k);
+        const active = S.state === 'running' && k > 0.6;
+        if (active){ nextT -= dt; if (!charge && nextT < 0.45){ charge = p.traj === 'mixed' ? pick(launchers) : launchers[1]; } if (charge){ charge.ring.material.emissiveIntensity = 0.6 + 4*(1 - Math.max(0,nextT)/0.45); } if (nextT <= 0){ launch(charge || launchers[1]); charge.ring.material.emissiveIntensity = 0.6; charge = null; nextT = p.rate; } }
+        for (const b of balls){ if (!b.on) continue; b.t += dt;
+          if (b.state === 'fly'){
+            b.vel.addScaledVector(b.acc, dt); b.pos.addScaledVector(b.vel, dt); b.m.position.copy(b.pos); b.m.rotation.x += dt*8; b.m.rotation.y += dt*5;
+            b.hist.unshift(b.pos.clone()); if (b.hist.length > 12) b.hist.pop(); b.trail.forEach((t,i) => { const h = b.hist[(i+1)*3]; t.visible = !!h; if (h){ t.position.copy(h); t.scale.setScalar(b.r*(0.85 - i*0.15)); t.material.opacity = 0.18 - i*0.04; } });
+            // interception
+            for (const e of IN.eff){ if (!allowed(e,p)) continue; let hit = false;
+              if (e.kind === 'mouse'){ if (e.edge){ _v.copy(b.pos).sub(e.ro); const along = _v.dot(e.rd); _c.copy(e.ro).addScaledVector(e.rd, along); hit = along > 0 && _c.distanceTo(b.pos) < b.r + 0.06; } }
+              else hit = e.tip.distanceTo(b.pos) < b.r + (e.kind === 'hand' ? 0.085 : 0.065);
+              if (!hit) continue;
+              const side = b.arriveX < 0 ? 'L' : 'R'; ST.addHit(b.t, side, 'c', e.side, e.kind); ST.sideN[side]++; ST.sideOK[side]++;
+              if (b.col && e.kind !== 'mouse' && ((b.col === 'L') !== (e.side === 'left'))){ ST.extra.wrong++; blip(300, {to:200, dur:0.2, gain:0.15, type:'triangle'}); } else blip(880, {to:1500, dur:0.12, gain:0.25});
+              pulse(e, 1, 60);
+              if (p.mode === 'hit' && e.kind !== 'mouse'){ b.state = 'back'; b.vel.set(rand(-1,1), 2.5, -6).add(e.vel.clone().multiplyScalar(0.6)); b.acc.set(0,-9.81,0); }
+              else { b.state = 'held'; b.eff = e; b.t = 0; }
+              draw(); break; }
+            if (b.state === 'fly' && (b.pos.z > 0.5 || b.pos.y < 0.05)){ const side = b.arriveX < 0 ? 'L' : 'R'; ST.miss++; ST.sideN[side]++; b.state = 'gone'; b.t = 0; blip(220, {to:150, dur:0.2, gain:0.1, type:'triangle'}); draw(); }
+          } else if (b.state === 'held'){ if (b.eff.kind !== 'mouse') b.pos.lerp(b.eff.tip, 0.5); b.m.position.copy(b.pos); const s = Math.max(0, 1 - b.t/0.45); b.m.scale.setScalar(b.r*(0.3 + 0.7*s)); b.m.material.opacity = s; b.trail.forEach(t => t.visible = false); if (b.t > 0.45) b.on = false; }
+          else { b.vel.addScaledVector(b.acc, dt); b.pos.addScaledVector(b.vel, dt); b.m.position.copy(b.pos); b.m.material.opacity = Math.max(0, 1 - b.t/1.2); b.trail.forEach(t => t.visible = false); if (b.t > 1.2 || b.pos.y < -1) b.on = false; }
+          b.sh.position.set(b.pos.x, 0.006, b.pos.z); const hgt = Math.max(0.05, b.pos.y); b.sh.scale.setScalar(b.r*(1.5 + hgt*0.6)); b.sh.material.opacity = 0.45/(1 + hgt*0.8)*(b.m.material.opacity);
+          if (!b.on){ b.m.visible = false; b.sh.visible = false; b.trail.forEach(t => t.visible = false); }
+        }
+      },
+      audio: E.audio
+    };
+  }
+},
+
+/* ====================== POURSUITE MANUELLE ====================== */
+track: {
+  cat:'Coordination œil-main', name:'Poursuite manuelle', tag:'Poursuite oculaire · précision du geste', interactive:true,
+  info:'Garder le bout de l’index (ou la pointe de la manette) sur une cible qui se déplace : cercle, huit, Lissajous, trajet imprévisible ou trajectoire en profondeur. Écart main-cible mesuré en continu (cm), pourcentage de temps sur la cible. Associe poursuite oculaire et coordination fine. Sur ordinateur : suivre la cible avec la souris.',
+  params:[
+    {key:'path', label:'Trajectoire', type:'select', value:'circle', options:[['circle','Cercle'],['eight','Huit'],['liss','Lissajous'],['random','Imprévisible'],['depth','Cercle avec profondeur (3D)']]},
+    {key:'speed', label:'Vitesse de la cible', unit:'cm/s', min:3, max:60, step:1, value:15, levels:[8,12,18,26,36]},
+    {key:'amp', label:'Amplitude', unit:'cm', min:8, max:45, step:1, value:22, levels:[14,20,26,32,40]},
+    {key:'dist', label:'Distance', unit:'cm', min:30, max:70, step:1, value:48},
+    {key:'tol', label:'Tolérance « sur la cible »', unit:'cm', min:1, max:6, step:0.5, value:3, levels:[4.5,3.5,3,2,1.5]},
+    {key:'showPath', label:'Afficher la trajectoire', type:'select', value:'1', options:[['1','Oui (prévisible)'],['0','Non']]},
+    {key:'hand', label:'Main autorisée', type:'select', value:'both', options:[['both','Les deux'],['left','Gauche seulement'],['right','Droite seulement']]},
+    EXBG, EXBGS,
+  ],
+  build(p){
+    const root = new THREE.Group(), E = exEnv(root, p);
+    const C = new THREE.Vector3(0, EYE-0.08, -p.dist/100);
+    const ph = [rand(0,6),rand(0,6),rand(0,6),rand(0,6)];
+    const pathF = (s, out) => { switch (p.path){
+      case 'eight': return out.set(Math.sin(s), Math.sin(2*s)*0.5, 0);
+      case 'liss': return out.set(Math.sin(3*s + 0.5), Math.sin(2*s), 0);
+      case 'random': return out.set(0.6*Math.sin(s*1.0+ph[0]) + 0.4*Math.sin(s*2.3+ph[1]), 0.6*Math.sin(s*1.3+ph[2]) + 0.4*Math.sin(s*2.9+ph[3]), 0);
+      case 'depth': return out.set(Math.cos(s), Math.sin(s)*0.8, Math.sin(s*2)*0.5);
+      default: return out.set(Math.cos(s), Math.sin(s), 0); } };
+    const A = p.amp/100;
+    const tgt = new THREE.Group(); root.add(tgt);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.018,24,16), new THREE.MeshStandardMaterial({color:0x22d3ee, emissive:0x22d3ee, emissiveIntensity:1.8})); tgt.add(orb);
+    const halo = new THREE.Mesh(new THREE.RingGeometry(p.tol/100 - 0.002, p.tol/100, 48), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.5, side:THREE.DoubleSide, toneMapped:false})); tgt.add(halo);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(), color:0x22d3ee, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, toneMapped:false})); glow.scale.set(0.12,0.12,1); tgt.add(glow);
+    const pathLine = (() => { const pts = [], v = new THREE.Vector3(); for (let i=0;i<=400;i++){ pathF(i/400*Math.PI*2*(p.path === 'liss' ? 1 : 1), v); pts.push(new THREE.Vector3(C.x + v.x*A, C.y + v.y*A, C.z + v.z*A*0.6)); } const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:0x7dd3fc, transparent:true, opacity:0.35, toneMapped:false})); return l; })();
+    pathLine.visible = p.showPath === '1' && p.path !== 'random'; root.add(pathLine);
+    const errL = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({color:0xff7a7a, toneMapped:false})); errL.frustumCulled = false; root.add(errL);
+    const plate = new THREE.Mesh(new RoundedBoxGeometry(2*A + 0.2, 2*A*0.9 + 0.2, 0.01, 3, 0.03), new THREE.MeshStandardMaterial({color:0x0f1720, transparent:true, opacity:0.55, roughness:0.4})); plate.position.set(C.x, C.y, C.z - 0.15); root.add(plate);
+    const sb = makeScore(0.9, 0.16); sb.mesh.position.set(0, C.y + A + 0.2, C.z - 0.1); faceEye(sb.mesh); root.add(sb.mesh);
+    const M = {time:0, on:0, errSum:0, err2:0, depthSum:0, cur:0, wasOn:false};
+    const draw = () => sb.draw([['Écart moyen', M.time ? (100*M.errSum/M.time).toFixed(1).replace('.',',')+' cm' : '—', '#e2e8f0'], ['Sur la cible', M.time ? Math.round(100*M.on/M.time)+' %' : '—', '#4ade80'], ['Écart actuel', (100*M.cur).toFixed(1).replace('.',',')+' cm', M.cur*100 < p.tol ? '#4ade80' : '#fca5a5']]);
+    draw();
+    let s = 0, dT = 0; const P = new THREE.Vector3(), Q = new THREE.Vector3(), tw = new THREE.Vector3(), g1 = new THREE.Color(0x4ade80), g2 = new THREE.Color(0xff5a5a), cc = new THREE.Color();
+    const place = () => { pathF(s, Q); tw.set(C.x + Q.x*A, C.y + Q.y*A, C.z + Q.z*A*0.6); tgt.position.copy(tw); };
+    place(); faceEye(halo);
+    return {
+      root, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure,
+      deskTip(ro, rd){ const n = new THREE.Vector3(0,0,1); const d = rd.dot(n); if (Math.abs(d) < 1e-4) return 0.5; return (tgt.position.z - ro.z)/rd.z; },
+      onStart(){ Object.assign(M, {time:0, on:0, errSum:0, err2:0, depthSum:0, cur:0}); draw(); },
+      hud(){ return M.time ? `écart ${(100*M.errSum/M.time).toFixed(1).replace('.',',')} cm · ${Math.round(100*M.on/M.time)} %` : ''; },
+      taskResult(){ if (!M.time) return ''; return `Poursuite (${p.path}) : écart moyen ${(100*M.errSum/M.time).toFixed(1).replace('.',',')} cm, RMS ${(100*Math.sqrt(M.err2/M.time)).toFixed(1).replace('.',',')} cm, ${Math.round(100*M.on/M.time)} % du temps sur la cible (tolérance ${String(p.tol).replace('.',',')} cm)` + (p.path === 'depth' ? `, écart de profondeur ${(100*M.depthSum/M.time).toFixed(1).replace('.',',')} cm` : ''); },
+      update(dt,k){
+        E.upd(dt,k);
+        // vitesse linéaire constante le long de la trajectoire
+        pathF(s, P); pathF(s + 0.001, Q); const dl = Q.sub(P).length()*A/0.001 || 1;
+        s += (p.speed/100)*k*dt/dl;
+        place();
+        let best = null, bd = 1e9;
+        for (const e of IN.eff){ if (!allowed(e,p)) continue; const d = e.tip.distanceTo(tgt.position); if (d < bd){ bd = d; best = e; } }
+        const active = S.state === 'running' && k > 0.6;
+        if (best){ M.cur = bd; const pos = errL.geometry.attributes.position; pos.setXYZ(0, best.tip.x, best.tip.y, best.tip.z); pos.setXYZ(1, tgt.position.x, tgt.position.y, tgt.position.z); pos.needsUpdate = true; errL.visible = bd*100 > p.tol;
+          const on = bd*100 <= p.tol; cc.lerpColors(g1, g2, clamp((bd*100 - p.tol)/(2*p.tol), 0, 1)); orb.material.color.copy(cc); orb.material.emissive.copy(cc); glow.material.color.copy(cc);
+          if (on && !M.wasOn) pulse(best, 0.25, 20); M.wasOn = on;
+          if (active){ M.time += dt; M.errSum += bd*dt; M.err2 += bd*bd*dt; if (on) M.on += dt; M.depthSum += Math.abs(best.tip.z - tgt.position.z)*dt; }
+        } else errL.visible = false;
+        if ((dT += dt) > 0.25){ dT = 0; draw(); }
+        halo.rotation.z += dt;
+      },
+      audio: E.audio
+    };
+  }
+},
+
+/* ====================== SACCADES ET POINTAGE ====================== */
+saccade: {
+  cat:'Coordination œil-main', name:'Saccades et pointage', tag:'Pro-saccades · anti-saccades · mémoire', interactive:true,
+  info:'Une cible apparaît sur un grand écran incurvé : la viser avec le rayon (manette ou main) et valider par la gâchette ou un pincement. Modes pro-saccade (viser la cible), anti-saccade (viser le point symétrique, inhibition) et saccade mémorisée (la cible ne fait que flasher). Temps de réaction, erreur angulaire, erreurs de direction, par côté. Sur ordinateur : viser à la souris et cliquer.',
+  params:[
+    {key:'mode', label:'Mode', type:'select', value:'pro', options:[['pro','Pro-saccade (viser la cible)'],['anti','Anti-saccade (viser le point opposé)'],['memory','Saccade mémorisée (cible flash)']]},
+    {key:'amp', label:'Excentricité maximale', unit:'°', min:8, max:55, step:1, value:28, levels:[15,22,30,40,50]},
+    {key:'size', label:'Taille de la cible', unit:'°', min:0.8, max:6, step:0.2, value:3, levels:[4.5,3.5,2.6,1.8,1.2]},
+    {key:'flash', label:'Durée du flash (mémoire)', unit:'ms', min:80, max:1000, step:20, value:300},
+    {key:'interval', label:'Fixation centrale entre essais', unit:'s', min:0.4, max:3, step:0.1, value:1.0},
+    {key:'vertical', label:'Directions', type:'select', value:'all', options:[['all','Toutes'],['h','Horizontales'],['v','Verticales']]},
+    {key:'hand', label:'Main autorisée', type:'select', value:'both', options:[['both','Les deux'],['left','Gauche seulement'],['right','Droite seulement']]},
+    EXBG, EXBGS,
+  ],
+  build(p){
+    const root = new THREE.Group(), E = exEnv(root, p), useRay = true;
+    const RS = 3, eyeP = new THREE.Vector3(0, EYE, 0);
+    const scrC = cached('scrgrid', () => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#0b1118'; g.fillRect(0,0,1024,512); g.strokeStyle = 'rgba(120,170,220,0.12)'; g.lineWidth = 2; for (let x=0;x<=1024;x+=1024/14){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,512); g.stroke(); } for (let y=0;y<=512;y+=512/8){ g.beginPath(); g.moveTo(0,y); g.lineTo(1024,y); g.stroke(); } return c; });
+    const scr = new THREE.Mesh(new THREE.CylinderGeometry(RS+0.3, RS+0.3, 4, 96, 1, true, Math.PI - 1.25, 2.5), new THREE.MeshStandardMaterial({map:tx(scrC,[1,1],true,true), roughness:0.9, side:THREE.BackSide}));
+    scr.position.y = EYE; root.add(scr);
+    const dirOf = (az, el, out) => out.set(-Math.sin(az)*Math.cos(el), Math.sin(el), -Math.cos(az)*Math.cos(el));
+    const mkDisc = (col, r) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({color:col, toneMapped:false, transparent:true})); return m; };
+    const rT = RS*Math.tan(deg(p.size/2));
+    const target = mkDisc(0xfff15a, rT), fixD = makeCross(0xff3b30); fixD.children.forEach(c => { c.material = c.material.clone(); c.material.depthTest = true; }); fixD.scale.setScalar(RS/2); root.add(target, fixD);
+    const glowT = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(), color:0xfff15a, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, toneMapped:false})); glowT.scale.setScalar(rT*5); target.add(glowT);
+    const fb = mkDisc(0x4ade80, rT*1.2), fbHit = mkDisc(0xffffff, rT*0.5); root.add(fb, fbHit); fb.visible = fbHit.visible = false;
+    const cursor = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.032, 32), new THREE.MeshBasicMaterial({color:0x7dd3fc, toneMapped:false, depthTest:false, transparent:true})); cursor.renderOrder = 990; root.add(cursor);
+    const placeOn = (obj, az, el) => { dirOf(az, el, obj.position).multiplyScalar(RS).add(eyeP); faceEye(obj); };
+    placeOn(fixD, 0, 0);
+    const sb = makeScore(1.4, 0.22); placeOn(sb.mesh, 0, deg(24)); root.add(sb.mesh);
+    const ST = makeStats(); ST.extra = {angErr:[], dirErr:0};
+    const draw = () => sb.draw([['Réussis', ST.hits, '#4ade80'], ['Échecs', ST.miss, '#fca5a5'], ['TR', ST.rts.length ? f2(mean(ST.rts))+' s' : '—', '#e2e8f0'], ['Erreur', ST.extra.angErr.length ? mean(ST.extra.angErr).toFixed(1).replace('.',',')+'°' : '—', '#7dd3fc']].concat(p.mode === 'anti' ? [['Dir. erronée', ST.extra.dirErr, '#fbbf24']] : []));
+    draw();
+    const st = {phase:'fix', t:0, dur:p.interval, az:0, el:0, fbT:0};
+    const newTrial = () => { const A = deg(p.amp)*rand(0.35,1); let a = rand(0, Math.PI*2); if (p.vertical === 'h') a = Math.random()<0.5 ? 0 : Math.PI; if (p.vertical === 'v') a = Math.random()<0.5 ? Math.PI/2 : -Math.PI/2; st.az = Math.cos(a)*A; st.el = Math.sin(a)*A*0.8; placeOn(target, st.az, st.el); target.visible = true; fixD.visible = false; st.phase = 'target'; st.t = 0; };
+    const hitPoint = (ro, rd, out) => { const oc = _o.copy(ro).sub(eyeP); const b = oc.dot(rd), c = oc.lengthSq() - RS*RS; const disc = b*b - c; if (disc < 0) return null; return out.copy(ro).addScaledVector(rd, -b + Math.sqrt(disc)); };
+    const _o = new THREE.Vector3(), _h = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+    return {
+      root, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, useRay,
+      onStart(){ ST.reset(); ST.extra = {angErr:[], dirErr:0}; st.phase = 'fix'; st.t = 0; draw(); },
+      hud(){ return `✓${ST.hits} ✗${ST.miss}` + (ST.rts.length ? ` TR ${f2(mean(ST.rts))} s` : ''); },
+      taskResult(){ const n = ST.hits + ST.miss; if (!n) return ''; return `Saccades (${{pro:'pro',anti:'anti',memory:'mémoire'}[p.mode]}) ${ST.hits}/${n} · TR ${f2(mean(ST.rts))} s (G ${f2(mean(ST.side.L))} / D ${f2(mean(ST.side.R))}) · erreur ${mean(ST.extra.angErr).toFixed(1).replace('.',',')}°` + (p.mode === 'anti' ? ` · erreurs de direction ${ST.extra.dirErr}` : ''); },
+      update(dt,k){
+        E.upd(dt,k);
+        // curseur du rayon principal
+        let main = null; for (const e of IN.eff){ if (allowed(e,p)){ main = main || e; if (e.select) main = e; } }
+        if (main && hitPoint(main.ro, main.rd, _h)){ cursor.visible = true; cursor.position.copy(_h).lerp(eyeP, 0.01); faceEye(cursor); } else cursor.visible = false;
+        IN.rayLen = main && cursor.visible ? main.ro.distanceTo(cursor.position) : 3;
+        if (st.fbT > 0){ st.fbT -= dt; if (st.fbT <= 0){ fb.visible = fbHit.visible = false; } }
+        const active = S.state === 'running' && k > 0.6;
+        if (!active){ target.visible = false; fixD.visible = true; st.phase = 'fix'; st.t = 0; return; }
+        st.t += dt;
+        if (st.phase === 'fix'){ fixD.visible = true; target.visible = false; if (st.t > st.dur){ newTrial(); } return; }
+        if (p.mode === 'memory' && st.t*1000 > p.flash) target.visible = false;
+        for (const e of IN.eff){ if (!allowed(e,p) || !e.edge) continue; if (!hitPoint(e.ro, e.rd, _h)) continue;
+          const caz = p.mode === 'anti' ? -st.az : st.az, cel = p.mode === 'anti' ? -st.el : st.el;
+          dirOf(caz, cel, _a); _b.copy(_h).sub(eyeP).normalize(); const errDeg = r2d(_a.angleTo(_b));
+          const ok = errDeg < Math.max(p.size*1.2, 3.5); const side = caz < 0 ? 'R' : 'L';
+          if (p.mode === 'anti'){ dirOf(st.az, st.el, _a); if (r2d(_a.angleTo(_b)) < errDeg) ST.extra.dirErr++; }
+          ST.extra.angErr.push(errDeg);
+          if (ok){ ST.addHit(st.t, side, 'c', e.side, e.kind); blip(820, {to:1300, dur:0.1, gain:0.22}); pulse(e, 0.7, 40); } else { ST.miss++; blip(260, {to:180, dur:0.2, gain:0.14, type:'triangle'}); pulse(e, 0.3, 80); }
+          placeOn(fb, caz, cel); fb.material.color.set(ok ? 0x4ade80 : 0xff6a6a); fb.visible = true; fbHit.position.copy(_h).lerp(eyeP, 0.005); faceEye(fbHit); fbHit.visible = true; st.fbT = 0.6;
+          target.visible = false; st.phase = 'fix'; st.t = 0; st.dur = p.interval + rand(0,0.5); draw(); break; }
+        if (st.phase === 'target' && st.t > 3.5){ ST.miss++; target.visible = false; st.phase = 'fix'; st.t = 0; st.dur = p.interval + rand(0,0.5); draw(); }
+      },
+      audio: E.audio
+    };
+  }
+},
+
+/* ====================== PROFONDEUR ET PRÉHENSION ====================== */
+depthreach: {
+  cat:'Coordination œil-main', name:'Profondeur et préhension', tag:'Stéréoscopie · geste en 3D', interactive:true,
+  info:'Deux exercices de vision du relief à portée de main. « Plus proche / plus éloignée » : plusieurs sphères flottent à des profondeurs différentes, de même taille apparente (seuls les indices binoculaires et de parallaxe renseignent la profondeur) ; toucher celle demandée. « Déposer dans l’anneau » : saisir une balle (gâchette ou pincement) et la relâcher au centre d’un anneau placé à une profondeur variable. Écart de profondeur réglable (difficulté stéréoscopique), erreurs de placement en cm.',
+  params:[
+    {key:'mode', label:'Exercice', type:'select', value:'nearest', rebuild:true, options:[['nearest','Toucher la sphère la plus proche'],['farthest','Toucher la sphère la plus éloignée'],['ring','Déposer la balle dans l’anneau']]},
+    {key:'diff', label:'Écart de profondeur entre sphères', unit:'cm', min:1, max:15, step:0.5, value:6, levels:[10,7,5,3,1.5]},
+    {key:'count', label:'Nombre de sphères', unit:'', min:2, max:6, step:1, value:3, levels:[2,3,4,5,6]},
+    {key:'sizeMatch', label:'Taille apparente', type:'select', value:'1', options:[['1','Égale (indice de taille supprimé)'],['0','Réelle (taille = indice de profondeur)']]},
+    {key:'dist', label:'Distance moyenne', unit:'cm', min:30, max:70, step:1, value:48},
+    {key:'ringSize', label:'Taille de l’anneau', unit:'cm', min:4, max:16, step:1, value:10, levels:[14,12,10,8,6]},
+    {key:'hand', label:'Main autorisée', type:'select', value:'both', options:[['both','Les deux'],['left','Gauche seulement'],['right','Droite seulement']]},
+    EXBG, EXBGS,
+  ],
+  build(p){
+    const root = new THREE.Group(), E = exEnv(root, p);
+    const ST = makeStats(); ST.extra = {place:[], depthErr:[]};
+    const sb = makeScore(1.1, 0.2); sb.mesh.position.set(0, EYE+0.45, -1.2); faceEye(sb.mesh); root.add(sb.mesh);
+    const ring = p.mode === 'ring';
+    const draw = () => sb.draw(ring ? [['Réussis', ST.hits, '#4ade80'], ['Ratés', ST.miss, '#fca5a5'], ['Écart moyen', ST.extra.place.length ? (100*mean(ST.extra.place)).toFixed(1).replace('.',',')+' cm' : '—', '#7dd3fc']] : [['Corrects', ST.hits, '#4ade80'], ['Erreurs', ST.miss, '#fca5a5'], ['TR', ST.rts.length ? f2(mean(ST.rts))+' s' : '—', '#e2e8f0']]);
+    draw();
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.07,0.04,32), std(0x2b3440,0.4,0.5));
+    const cols = [0xff6b6b,0x4ecdc4,0xffd166,0x9b5de5,0x06d6a0,0xf15bb5];
+    const spheres = Array.from({length:6}, (_,i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1,32,20), new THREE.MeshStandardMaterial({color:cols[i], roughness:0.25, metalness:0.1, emissive:cols[i], emissiveIntensity:0.15})); m.visible = false; shade(m,true,false); root.add(m); return m; });
+    const st = {phase:'wait', t:0, set:[], idx:-1};
+    const _l = new THREE.Vector3();
+    let rg = null, ball = null, holder = null, ringPos = new THREE.Vector3();
+    if (ring){
+      rg = new THREE.Mesh(new THREE.TorusGeometry(p.ringSize/200, 0.006, 16, 64), new THREE.MeshStandardMaterial({color:0x111111, emissive:0x38bdf8, emissiveIntensity:2})); root.add(rg);
+      const disk = new THREE.Mesh(new THREE.CircleGeometry(p.ringSize/200, 48), new THREE.MeshBasicMaterial({color:0x38bdf8, transparent:true, opacity:0.08, side:THREE.DoubleSide, depthWrite:false, toneMapped:false})); rg.add(disk);
+      ball = new THREE.Mesh(new THREE.SphereGeometry(0.025,32,20), new THREE.MeshStandardMaterial({color:0xffd166, roughness:0.3, emissive:0xffb703, emissiveIntensity:0.2})); shade(ball,true,false); root.add(ball);
+      ped.position.set(0.16, EYE-0.42, -0.32); root.add(ped);
+    }
+    const newSet = () => {
+      if (ring){ ringPos.set(rand(-0.18,0.18), EYE - 0.12 + rand(-0.1,0.12), -(p.dist/100 + rand(-0.12,0.15))); rg.position.copy(ringPos); faceEye(rg); ball.position.set(0.16, EYE-0.375, -0.32); holder = null; st.phase = 'go'; st.t = 0; return; }
+      const n = p.count, base = p.dist/100 - (n-1)*p.diff/200; const order = Array.from({length:n}, (_,i) => i).sort(() => Math.random()-0.5);
+      st.set = []; const used = [];
+      for (let i=0;i<n;i++){ const d = base + order[i]*p.diff/100; let x, y, tries = 0; do { x = rand(-0.17,0.17); y = rand(-0.1,0.1); tries++; } while (tries < 30 && used.some(u => Math.hypot(u[0]-x, u[1]-y) < 0.085)); used.push([x,y]);
+        const m = spheres[i]; const r = p.sizeMatch === '1' ? 0.022*d/0.5 : 0.022; const dir = new THREE.Vector3(x, y - 0.08, -0.5).normalize(); m.position.set(0, EYE, 0).addScaledVector(dir, d/(-dir.z)*1); m.position.z = -d; m.scale.setScalar(r); m.visible = true; st.set.push({m, d, r}); }
+      for (let i=n;i<6;i++) spheres[i].visible = false;
+      const tgtD = p.mode === 'farthest' ? Math.max(...st.set.map(s => s.d)) : Math.min(...st.set.map(s => s.d)); st.idx = st.set.findIndex(s => s.d === tgtD); st.phase = 'go'; st.t = 0;
+    };
+    return {
+      root, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure,
+      deskTip(ro, rd){ if (ring && holder) return Math.max(0.2, (ringPos.z - ro.z)/rd.z); return 0.6; },
+      onStart(){ ST.reset(); ST.extra = {place:[], depthErr:[]}; st.phase = 'wait'; st.t = 0; draw(); },
+      hud(){ return `✓${ST.hits} ✗${ST.miss}`; },
+      taskResult(){ const n = ST.hits + ST.miss; if (!n) return ''; return ring ? `Anneau ${ST.hits}/${n} · écart moyen ${(100*mean(ST.extra.place)).toFixed(1).replace('.',',')} cm (profondeur ${(100*mean(ST.extra.depthErr)).toFixed(1).replace('.',',')} cm)` : `Profondeur (${p.mode === 'farthest' ? 'plus éloignée' : 'plus proche'}, écart ${String(p.diff).replace('.',',')} cm) ${ST.hits}/${n} · TR ${f2(mean(ST.rts))} s`; },
+      update(dt,k){
+        E.upd(dt,k);
+        const active = S.state === 'running' && k > 0.6;
+        if (!active){ spheres.forEach(m => m.visible = false); if (st.phase !== 'wait'){ st.phase = 'wait'; st.t = 0; } return; }
+        st.t += dt;
+        if (st.phase === 'wait' || st.phase === 'pause'){ if (st.t > (st.phase === 'wait' ? 0.6 : 0.8)) newSet(); return; }
+        if (!ring){
+          for (const e of IN.eff){ if (!allowed(e,p)) continue; let touched = -1;
+            if (e.kind === 'mouse'){ if (e.edge){ let best = 1e9; st.set.forEach((s,i) => { _l.copy(s.m.position).sub(e.ro); const al = _l.dot(e.rd); const dd = _l.addScaledVector(e.rd, -al).length(); if (dd < s.r*1.3 && al < best){ best = al; touched = i; } }); } }
+            else st.set.forEach((s,i) => { if (e.tip.distanceTo(s.m.position) < s.r + 0.012) touched = i; });
+            if (touched < 0) continue;
+            const ok = touched === st.idx; const s = st.set[touched];
+            if (ok){ ST.addHit(st.t, s.m.position.x < 0 ? 'L' : 'R', 'c', e.side, e.kind); blip(900, {to:1400, dur:0.12, gain:0.22}); pulse(e, 0.8, 50); } else { ST.miss++; blip(240, {to:170, dur:0.22, gain:0.15, type:'triangle'}); pulse(e, 0.3, 90); }
+            st.set.forEach((q,i) => { q.m.material.emissiveIntensity = i === st.idx ? 1.2 : 0.05; });
+            st.phase = 'pause'; st.t = 0; setTimeout(() => { st.set.forEach(q => { q.m.visible = false; q.m.material.emissiveIntensity = 0.15; }); }, 450); draw(); break; }
+        } else {
+          for (const e of IN.eff){ if (!allowed(e,p)) continue;
+            if (!holder && e.edge){ const near = e.kind === 'mouse' ? (() => { _l.copy(ball.position).sub(e.ro); const al = _l.dot(e.rd); return _l.addScaledVector(e.rd, -al).length() < 0.05; })() : e.tip.distanceTo(ball.position) < 0.07; if (near){ holder = e; pulse(e, 0.5, 30); blip(520, {dur:0.06, gain:0.12}); } }
+            if (holder === e && ((e.kind !== 'mouse' && e.release) || (e.kind === 'mouse' && e.edge && st.grabbed))){
+              _l.copy(ball.position); const rl = rg.worldToLocal(_l.clone()); const lat = Math.hypot(rl.x, rl.y), dep = Math.abs(rl.z); const err = Math.hypot(lat, dep);
+              const ok = lat < p.ringSize/200*0.75 && dep < 0.03; ST.extra.place.push(err); ST.extra.depthErr.push(dep);
+              if (ok){ ST.addHit(st.t, ringPos.x < 0 ? 'L' : 'R', 'c', e.side, e.kind); blip(880, {to:1500, dur:0.15, gain:0.25}); pulse(e, 1, 70); rg.material.emissive.set(0x4ade80); } else { ST.miss++; blip(240, {to:170, dur:0.22, gain:0.15, type:'triangle'}); rg.material.emissive.set(0xff5a5a); }
+              holder = null; st.grabbed = false; st.phase = 'pause'; st.t = 0; setTimeout(() => rg.material.emissive.set(0x38bdf8), 600); draw(); break; }
+          }
+          if (holder){ ball.position.lerp(holder.tip, 0.6); if (holder.kind === 'mouse' && st.t > 0.15) st.grabbed = true; }
+        }
+      },
+      audio: E.audio
+    };
+  }
+},
+
 /* ====================== CIBLES À VISER ====================== */
 targets: {
   cat:'Interaction', name:'Cibles à viser', tag:'Mouvements tête-yeux actifs',
@@ -1974,6 +2387,7 @@ function loadScene(id, keepLevel=false){
   current = id;
   try{ inst = SCENES[id].build(P[id]); }
   catch(e){ console.error(e); toast('Cette scène n’a pas pu se charger : ' + e.message); inst = {root:new THREE.Group(), update(){}}; }
+  inst.interactive = !!SCENES[id].interactive;
   world.add(inst.root); if (inst.head) camera.add(inst.head);
   scene.background = inst.background || null; scene.fog = inst.fog || null; scene.environment = inst.env || null; renderer.toneMappingExposure = inst.exposure ?? 1;
   $('#sceneInfo').textContent = SCENES[id].info;
@@ -2044,11 +2458,15 @@ $('#btnClear').onclick = () => { if (!LOG.length) return; const b = $('#btnClear
    ENTRÉES
    ===================================================================== */
 let drag = null, lastTap = 0;
-canvas.addEventListener('pointerdown', e => { if (cardboard){ const now = performance.now(); if (now - lastTap < 320) exitCardboard(); lastTap = now; return; } drag = {x:e.clientX, y:e.clientY, yaw, pitch}; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', e => { if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x)*0.004; pitch = clamp(drag.pitch + (e.clientY - drag.y)*0.004, -1.4, 1.4); });
-canvas.addEventListener('pointerup', () => drag = null); canvas.addEventListener('pointercancel', () => drag = null);
+const setNdc = ev => { const r = canvas.getBoundingClientRect(); IN.mouse.ndc.set(((ev.clientX - r.left)/r.width)*2 - 1, -((ev.clientY - r.top)/r.height)*2 + 1); IN.mouse.has = true; };
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => { if (cardboard){ const now = performance.now(); if (now - lastTap < 320) exitCardboard(); lastTap = now; return; } setNdc(e);
+  if (inst && inst.interactive && e.button === 0){ IN.mouse.down = true; IN.mouse.edge = true; return; }
+  drag = {x:e.clientX, y:e.clientY, yaw, pitch}; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { setNdc(e); if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x)*0.004; pitch = clamp(drag.pitch + (e.clientY - drag.y)*0.004, -1.4, 1.4); });
+canvas.addEventListener('pointerup', () => { if (IN.mouse.down){ IN.mouse.down = false; IN.mouse.rel = true; } drag = null; }); canvas.addEventListener('pointercancel', () => { drag = null; IN.mouse.down = false; });
 window.addEventListener('keydown', e => { if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return; const k = e.key.toLowerCase();
-  if (k === ' '){ e.preventDefault(); togglePause(); } else if (k === 's') stopSession(); else if (k === 'x') killSession(); else if (k === 'm') mark(); else if (k === 'h') togglePanel(); else if (k === 'r') recenter(); else if (k === 'escape' && cardboard) exitCardboard(); });
+  if (k === ' '){ e.preventDefault(); togglePause(); } else if (k === 's') stopSession(); else if (k === 'x') killSession(); else if (k === 'm') mark(); else if (k === 'h') togglePanel(); else if (k === 'r') recenter(); else if (k === 'escape' && cardboard) exitCardboard(); else if (k === 'arrowleft') yaw += 0.08; else if (k === 'arrowright') yaw -= 0.08; else if (k === 'arrowup') pitch = clamp(pitch + 0.06, -1.4, 1.4); else if (k === 'arrowdown') pitch = clamp(pitch - 0.06, -1.4, 1.4); });
 
 /* ---------- WebXR ---------- */
 const btnVR = $('#btnVR'), note = $('#xrnote');
@@ -2057,12 +2475,49 @@ if (navigator.xr && navigator.xr.isSessionSupported){ navigator.xr.isSessionSupp
 else { btnVR.disabled = true; xrNote('WebXR indisponible dans ce navigateur. Ouvrez la page dans le navigateur d’un casque VR, ou utilisez le mode téléphone.'); }
 btnVR.onclick = async () => {
   if (renderer.xr.isPresenting){ renderer.xr.getSession().end(); return; }
-  try{ ensureAudio(); const session = await navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor']}); let type = 'local-floor'; try{ await session.requestReferenceSpace('local-floor'); }catch(e){ type = 'local'; }
+  try{ ensureAudio(); const session = await navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor','hand-tracking']}); let type = 'local-floor'; try{ await session.requestReferenceSpace('local-floor'); }catch(e){ type = 'local'; }
     renderer.xr.setReferenceSpaceType(type); session.addEventListener('end', onXREnd); await renderer.xr.setSession(session); btnVR.textContent = 'Quitter la VR'; recenterIn = 4; if (G.auto && S.state === 'idle') startSession(G.delay);
   }catch(e){ toast('Impossible de démarrer la VR : ' + (e.message || e)); }
 };
 function onXREnd(){ btnVR.textContent = 'Entrer en VR'; anchor.position.set(0,0,0); anchor.rotation.set(0,0,0); gainPivot.rotation.set(0,0,0); camera.position.set(0,EYE,0); camera.quaternion.identity(); camera.rotation.order = 'YXZ'; if (S.state !== 'idle') killSession('Sortie de la VR'); resize(); }
-for (const i of [0,1]){ const c = renderer.xr.getController(i); c.addEventListener('selectstart', togglePause); c.addEventListener('squeezestart', () => stopSession('Arrêt (manette)')); scene.add(c); }
+const ctrls = [], hands = [], lasers = [], tips = [];
+const cmf = new XRControllerModelFactory(), hmf = new XRHandModelFactory();
+for (const i of [0,1]){
+  const e = IN.eff[i], c = renderer.xr.getController(i);
+  c.addEventListener('connected', ev => { e.src = ev.data; e.side = ev.data.handedness === 'left' ? 'left' : 'right'; e.kind = ev.data.hand ? 'hand' : 'controller'; });
+  c.addEventListener('disconnected', () => { e.src = null; e.kind = 'none'; e.active = false; });
+  c.addEventListener('selectstart', () => { e.select = true; e.edge = true; if (!(inst && inst.interactive)) togglePause(); });
+  c.addEventListener('selectend', () => { e.select = false; e.release = true; });
+  c.addEventListener('squeezestart', () => { if (inst && inst.interactive) togglePause(); else stopSession('Arrêt (manette)'); });
+  const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-1)]);
+  const laser = new THREE.Line(lg, new THREE.LineBasicMaterial({color:0x7dd3fc, transparent:true, opacity:0.85, toneMapped:false})); laser.visible = false; c.add(laser); lasers.push(laser);
+  scene.add(c); ctrls.push(c);
+  const grip = renderer.xr.getControllerGrip(i); try{ grip.add(cmf.createControllerModel(grip)); }catch(err){} scene.add(grip);
+  const h = renderer.xr.getHand(i); try{ h.add(hmf.createHandModel(h, 'mesh')); }catch(err){} scene.add(h); hands.push(h);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.008,16,12), new THREE.MeshBasicMaterial({color:0x7dd3fc, toneMapped:false, transparent:true, opacity:0.9})); tip.visible = false; scene.add(tip); tips.push(tip);
+}
+const _iq = new THREE.Quaternion(), _ray = new THREE.Raycaster();
+function updateInput(dt){
+  const xr = renderer.xr.isPresenting;
+  for (const e of IN.eff){
+    e.prev.copy(e.tip);
+    if (xr){ e.active = false;
+      if (e.src){ const c = ctrls[e.i]; c.getWorldPosition(e.ro); c.getWorldQuaternion(_iq); e.rd.set(0,0,-1).applyQuaternion(_iq);
+        if (e.src.hand){ const j = hands[e.i].joints && hands[e.i].joints['index-finger-tip']; if (j && j.visible){ j.getWorldPosition(e.tip); e.active = true; } }
+        else { e.tip.copy(e.ro).addScaledVector(e.rd, 0.02); e.active = true; } } }
+    else if (e.i === 1 && IN.mouse.has && inst && inst.interactive){
+      const m = IN.mouse; _ray.setFromCamera(m.ndc, camera); e.ro.copy(_ray.ray.origin); e.rd.copy(_ray.ray.direction);
+      const d = inst.deskTip ? inst.deskTip(e.ro, e.rd) : 0.55; e.tip.copy(e.ro).addScaledVector(e.rd, d);
+      e.active = true; e.kind = 'mouse'; e.side = 'right'; e.select = m.down; if (m.edge){ e.edge = true; m.edge = false; } if (m.rel){ e.release = true; m.rel = false; } }
+    else e.active = false;
+    e.vel.subVectors(e.tip, e.prev).divideScalar(Math.max(dt, 1e-3));
+  }
+}
+function updateInputVisuals(){
+  const xr = renderer.xr.isPresenting, inter = inst && inst.interactive;
+  IN.eff.forEach((e,i) => { lasers[i].visible = !!(xr && inter && inst.useRay && e.src && e.active); lasers[i].scale.z = IN.rayLen || 3; tips[i].visible = !!(inter && e.active && e.kind !== 'mouse'); tips[i].position.copy(e.tip); });
+}
+function clearEdges(){ IN.eff.forEach(e => { e.edge = false; e.release = false; }); }
 let prevA = false, prevB = false;
 function pollXRButtons(){ const s = renderer.xr.getSession(); if (!s) return; let a = false, b = false; for (const src of s.inputSources){ const gp = src.gamepad; if (!gp) continue; if (gp.buttons[4] && gp.buttons[4].pressed) a = true; if (gp.buttons[5] && gp.buttons[5].pressed) b = true; } if (a && !prevA) mark(); if (b && !prevB) recenter(); prevA = a; prevB = b; }
 
@@ -2091,7 +2546,9 @@ renderer.setAnimationLoop(() => {
   if (recenterIn > 0 && --recenterIn === 0) recenter(true);
   tickSession(dt);
   gainPivot.rotation.y = -(G.gain - 1)*S.k*(HT.yawAcc - HT.base);
+  updateInput(dt);
   if (inst) inst.update(dt, S.k);
+  updateInputVisuals(); clearEdges();
   updateFix(dt);
   if (audioCtx){ ambBus.gain.setTargetAtTime(S.state === 'idle' ? 0 : 0.25 + 0.75*S.k, audioCtx.currentTime, 0.4); if (amb && amb.update) amb.update(dt, S.k); metronome(); }
   if (xr) pollXRButtons();
@@ -2103,7 +2560,7 @@ renderer.setAnimationLoop(() => {
 resize();
 applyFix(); applyMask(); refreshButtons(); renderJournal();
 renderCards(); $('#sceneInfo').textContent = 'Chargement de la scène…';
-window.VV = { S, P, G, HT, SCENES, get inst(){ return inst; }, loadScene, look:(y,p)=>{ yaw = y; pitch = p; } };
+window.VV = { S, P, G, HT, SCENES, IN, camera, get inst(){ return inst; }, loadScene, look:(y,p)=>{ yaw = y; pitch = p; } };
 let started = false;
 window.vvStart = () => { if (started) return; started = true; requestScene('reef'); };
 if (!$('#safety').classList.contains('show')) window.vvStart();
