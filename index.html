@@ -88,6 +88,10 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
 .dialog h3{margin:0 0 6px;font-size:17px}
 .dialog p,.dialog li{font-size:13px;color:#c9d4df}
 .dialog ul{padding-left:18px;margin:8px 0}
+#loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:35;background:rgba(10,15,21,.9);border:1px solid var(--line);border-radius:12px;padding:14px 20px;display:none;align-items:center;gap:12px;font-size:14px}
+#loading.show{display:flex}
+#loading .spin{width:20px;height:20px;border:3px solid #2a3a4c;border-top-color:var(--acc);border-radius:50%;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -251,6 +255,18 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
   </div>
 </div>
 
+<div id="loading"><div class="spin"></div><span>Chargement de la scène…</span></div>
+<div id="bootErr" style="display:none;position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:60;width:min(640px,92vw);background:#3a1010;border:1px solid #7f1d1d;color:#fecaca;border-radius:10px;padding:12px 16px;font-size:13px;line-height:1.5"></div>
+<script>
+(function(){
+  var ok = document.getElementById('btnSafetyOk'), modal = document.getElementById('safety');
+  function close(){ modal.classList.remove('show'); if (window.vvStart) window.vvStart(); }
+  ok.addEventListener('click', close); ok.addEventListener('touchend', close);
+  window.vvBootError = function(msg){ var b = document.getElementById('bootErr'); if (b.style.display === 'block') return; b.innerHTML = '<b>Le moteur 3D n\u2019a pas pu d\u00e9marrer.</b><br>' + msg; b.style.display = 'block'; };
+  window.addEventListener('error', function(e){ if (!window.VV) window.vvBootError('Erreur technique : ' + (e.message || 'inconnue')); });
+  setTimeout(function(){ if (!window.VV) window.vvBootError('La biblioth\u00e8que 3D (three.js, charg\u00e9e depuis cdn.jsdelivr.net) ne r\u00e9pond pas. V\u00e9rifiez la connexion Internet et un \u00e9ventuel bloqueur, puis ouvrez la page par son adresse GitHub Pages (https://\u2026github.io/\u2026), pas depuis l\u2019aper\u00e7u du fichier sur GitHub.'); }, 15000);
+})();
+</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -275,7 +291,9 @@ try{ const q = localStorage.getItem('vv-quality'); if (q) G.quality = q; }catch(
 const HIGH = () => G.quality === 'high';
 
 const canvas = $('#c');
-const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+let renderer;
+try{ renderer = new THREE.WebGLRenderer({canvas, antialias:true}); }
+catch(e){ if (window.vvBootError) window.vvBootError('WebGL est indisponible sur cet appareil ou dans ce navigateur (accélération graphique désactivée ?). Essayez Chrome ou Edge à jour, ou le navigateur du casque VR.'); throw e; }
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
 renderer.xr.enabled = true;
@@ -377,6 +395,7 @@ function grassBladeCanvas(tint='a'){
 }
 function glowTex(){ return tx(cached('glow', () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32,32,0,32,32,32); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.3,'rgba(255,255,255,.6)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0,0,64,64); return c; }), [1,1], true, true); }
 function canvasTex(w, h, draw, {repeat=[1,1], clampEdge=false}={}){ const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return tx(c, repeat, true, clampEdge); }
+function rrect(g,x,y,w,h,r){ g.beginPath(); if (g.roundRect){ g.roundRect(x,y,w,h,r); return; } g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
 function gray(v){ const x = Math.round(clamp(v,0,1)*255); return `rgb(${x},${x},${x})`; }
 
 /* ---------- géométrie ---------- */
@@ -1614,7 +1633,7 @@ targets: {
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.6,0.25), new THREE.MeshBasicMaterial({map:sbT, transparent:true, fog:false, toneMapped:false})); board.position.set(0,EYE+0.95,-3.4); faceEye(board); root.add(board);
     const st = {phase:'wait', t:0, dwellT:0, idx:0, hits:0, misses:0, rts:[], pAz:0, pEl:0};
     const meanRT = () => st.rts.length ? st.rts.reduce((a,b)=>a+b,0)/st.rts.length : 0;
-    const drawBoard = () => { sbG.clearRect(0,0,1024,160); sbG.fillStyle='rgba(5,10,20,.55)'; sbG.beginPath(); sbG.roundRect(4,4,1016,152,40); sbG.fill(); sbG.font='bold 64px Arial'; sbG.textAlign='center'; sbG.textBaseline='middle'; sbG.fillStyle='#4ade80'; sbG.fillText(`✓ ${st.hits}`, 200, 82); sbG.fillStyle='#fca5a5'; sbG.fillText(`✗ ${st.misses}`, 470, 82); sbG.fillStyle='#e2e8f0'; sbG.font='bold 52px Arial'; sbG.fillText(st.rts.length ? `TR ${meanRT().toFixed(2).replace('.',',')} s` : 'TR —', 790, 82); sbT.needsUpdate = true; };
+    const drawBoard = () => { sbG.clearRect(0,0,1024,160); sbG.fillStyle='rgba(5,10,20,.55)'; rrect(sbG,4,4,1016,152,40); sbG.fill(); sbG.font='bold 64px Arial'; sbG.textAlign='center'; sbG.textBaseline='middle'; sbG.fillStyle='#4ade80'; sbG.fillText(`✓ ${st.hits}`, 200, 82); sbG.fillStyle='#fca5a5'; sbG.fillText(`✗ ${st.misses}`, 470, 82); sbG.fillStyle='#e2e8f0'; sbG.font='bold 52px Arial'; sbG.fillText(st.rts.length ? `TR ${meanRT().toFixed(2).replace('.',',')} s` : 'TR —', 790, 82); sbT.needsUpdate = true; };
     drawBoard();
     const camPos = new THREE.Vector3(), camDir = new THREE.Vector3(), tp = new THREE.Vector3(), tmp = new THREE.Vector3();
     const spawn = () => { const R = deg(p.range), V = deg(p.vrange), V2 = V || deg(15), i = st.idx++; let az = 0, el = 0;
@@ -1686,7 +1705,7 @@ const hudTex = new THREE.CanvasTexture(hudCanvas); hudTex.colorSpace = THREE.SRG
 const hud = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42*96/512), new THREE.MeshBasicMaterial({map:hudTex, transparent:true, depthTest:false, depthWrite:false, toneMapped:false}));
 hud.position.set(0,-0.33,-1); hud.renderOrder = 1000; hud.visible = false; camera.add(hud);
 function drawHUD(){
-  const g = hudCtx; g.clearRect(0,0,512,96); g.fillStyle = 'rgba(5,10,15,.62)'; g.beginPath(); g.roundRect(4,4,504,88,22); g.fill();
+  const g = hudCtx; g.clearRect(0,0,512,96); g.fillStyle = 'rgba(5,10,15,.62)'; rrect(g,4,4,504,88,22); g.fill();
   g.fillStyle = {running:'#22c55e', paused:'#f59e0b', stopping:'#ef4444', countdown:'#38bdf8', idle:'#94a3b8'}[S.state]; g.beginPath(); g.arc(40,48,11,0,7); g.fill();
   g.fillStyle = '#fff'; g.font = '600 28px system-ui,sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(stateLabel() + '  ·  ' + timeLabel(), 64, 34);
   g.fillStyle = '#cbd5e1'; g.font = '22px system-ui,sans-serif'; g.fillText(SCENES[current].name + '  ·  tête ' + Math.round(HT.vel) + '°/s' + (inst && inst.hud ? '  ·  ' + inst.hud() : ''), 64, 68);
@@ -1756,12 +1775,12 @@ function optsSummary(){
 function renderCards(){
   const box = $('#cards'); box.innerHTML = '';
   for (const cat of CATS){ const h = document.createElement('div'); h.className = 'cat'; h.textContent = cat; box.appendChild(h);
-    for (const id in SCENES){ if (SCENES[id].cat !== cat) continue; const b = document.createElement('button'); b.className = 'card' + (id === current ? ' active' : ''); b.innerHTML = `<b>${SCENES[id].name}</b><span>${SCENES[id].tag}</span>`; b.onclick = () => loadScene(id); box.appendChild(b); } }
+    for (const id in SCENES){ if (SCENES[id].cat !== cat) continue; const b = document.createElement('button'); b.className = 'card' + (id === current ? ' active' : ''); b.innerHTML = `<b>${SCENES[id].name}</b><span>${SCENES[id].tag}</span>`; b.onclick = () => requestScene(id); box.appendChild(b); } }
 }
 let activeLevel = -1;
 function renderLevels(){
   const box = $('#levels'); box.innerHTML = '';
-  for (let i=0;i<5;i++){ const b = document.createElement('button'); b.textContent = i+1; if (i === activeLevel) b.className = 'on'; b.title = 'Niveau ' + (i+1); b.onclick = () => { for (const d of SCENES[current].params) if (d.levels) P[current][d.key] = d.levels[i]; activeLevel = i; loadScene(current, true); }; box.appendChild(b); }
+  for (let i=0;i<5;i++){ const b = document.createElement('button'); b.textContent = i+1; if (i === activeLevel) b.className = 'on'; b.title = 'Niveau ' + (i+1); b.onclick = () => { for (const d of SCENES[current].params) if (d.levels) P[current][d.key] = d.levels[i]; activeLevel = i; requestScene(current, true); }; box.appendChild(b); }
 }
 function renderParams(){
   const box = $('#params'); box.innerHTML = '';
@@ -1773,7 +1792,7 @@ function renderParams(){
     box.appendChild(row);
   }
 }
-function setParam(d, v){ P[current][d.key] = v; activeLevel = -1; [...$('#levels').children].forEach(b => b.classList.remove('on')); if (d.rebuild) loadScene(current, true); else { if (inst && inst.onParam) inst.onParam(d.key); updateWarn(); } }
+function setParam(d, v){ P[current][d.key] = v; activeLevel = -1; [...$('#levels').children].forEach(b => b.classList.remove('on')); if (d.rebuild) requestScene(current, true); else { if (inst && inst.onParam) inst.onParam(d.key); updateWarn(); } }
 function updateWarn(){
   const w = $('#warn'), p = P[current]; let msg = '';
   if (current === 'drum'){ const tf = p.speed*p.stripes/360; if (tf > 3) msg = `Fréquence temporelle du motif : ${tf.toFixed(1).replace('.',',')} Hz (> 3 Hz). Prudence chez les patients photosensibles : réduire la vitesse, le nombre de bandes ou le contraste.`; }
@@ -1786,11 +1805,17 @@ function updateWarn(){
 function loadScene(id, keepLevel=false){
   if (inst){ if (inst.dispose) inst.dispose(); world.remove(inst.root); disposeTree(inst.root); if (inst.head){ camera.remove(inst.head); disposeTree(inst.head); } if (inst.env && !inst.env.userData.keep) inst.env.dispose(); }
   if (id !== current && !keepLevel) activeLevel = -1;
-  current = id; inst = SCENES[id].build(P[id]);
+  current = id;
+  try{ inst = SCENES[id].build(P[id]); }
+  catch(e){ console.error(e); toast('Cette scène n’a pas pu se charger : ' + e.message); inst = {root:new THREE.Group(), update(){}}; }
   world.add(inst.root); if (inst.head) camera.add(inst.head);
   scene.background = inst.background || null; scene.fog = inst.fog || null; scene.environment = inst.env || null; renderer.toneMappingExposure = inst.exposure ?? 1;
   $('#sceneInfo').textContent = SCENES[id].info;
   renderCards(); renderLevels(); renderParams(); updateWarn(); startAmbience();
+}
+function requestScene(id, keep=false){
+  const ov = $('#loading'); ov.classList.add('show');
+  requestAnimationFrame(() => setTimeout(() => { try{ loadScene(id, keep); } finally { ov.classList.remove('show'); updateStatus(); } }, 30));
 }
 function refreshButtons(){ const s = S.state; $('#btnStart').textContent = s === 'idle' ? 'Démarrer' : s === 'running' ? 'Pause' : s === 'stopping' ? 'Arrêt…' : 'Reprendre'; $('#btnStart').disabled = s === 'stopping'; $('#btnStop').disabled = s === 'idle' || s === 'stopping'; $('#btnKill').disabled = s === 'idle'; $('#btnMark').disabled = !(s === 'running' || s === 'paused'); }
 function updateStatus(){
@@ -1814,11 +1839,11 @@ $('#optMetro').onchange = e => { G.metro = e.target.value; ensureAudio(); };
 $('#optHud').onchange = e => G.hud = e.target.checked;
 $('#optAuto').onchange = e => G.auto = e.target.checked;
 $('#optQuality').value = G.quality;
-$('#optQuality').onchange = e => { G.quality = e.target.value; try{ localStorage.setItem('vv-quality', G.quality); }catch(err){} applyQuality(); resize(); loadScene(current, true); toast(HIGH() ? 'Qualité élevée : ombres activées' : 'Qualité standard'); };
+$('#optQuality').onchange = e => { G.quality = e.target.value; try{ localStorage.setItem('vv-quality', G.quality); }catch(err){} applyQuality(); resize(); requestScene(current, true); toast(HIGH() ? 'Qualité élevée : ombres activées' : 'Qualité standard'); };
 $('#evaBefore').oninput = e => $('#evaBeforeOut').textContent = e.target.value;
 $('#evaAfter').oninput = e => $('#evaAfterOut').textContent = e.target.value;
 $('#btnStart').onclick = togglePause; $('#btnStop').onclick = () => stopSession(); $('#btnKill').onclick = () => killSession(); $('#btnMark').onclick = mark;
-$('#btnSafetyOk').onclick = () => { $('#safety').classList.remove('show'); ensureAudio(); };
+$('#btnSafetyOk').addEventListener('click', () => { ensureAudio(); window.vvStart && window.vvStart(); });
 $('#btnPanel').onclick = togglePanel;
 function togglePanel(){ document.body.classList.toggle('panel-hidden'); setTimeout(resize, 10); setTimeout(resize, 300); }
 
@@ -1910,9 +1935,12 @@ renderer.setAnimationLoop(() => {
 });
 
 resize();
-loadScene('reef');
-applyFix(); applyMask(); refreshButtons(); renderJournal(); updateStatus();
+applyFix(); applyMask(); refreshButtons(); renderJournal();
+renderCards(); $('#sceneInfo').textContent = 'Chargement de la scène…';
 window.VV = { S, P, G, HT, SCENES, get inst(){ return inst; }, loadScene, look:(y,p)=>{ yaw = y; pitch = p; } };
+let started = false;
+window.vvStart = () => { if (started) return; started = true; requestScene('reef'); };
+if (!$('#safety').classList.contains('show')) window.vvStart();
 
 </script>
 </body>
