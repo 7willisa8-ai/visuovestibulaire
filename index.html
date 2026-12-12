@@ -2990,7 +2990,8 @@ function updateInputVisuals(){
 }
 function clearEdges(){ IN.eff.forEach(e => { e.edge = false; e.release = false; }); }
 let prevA = false, prevB = false;
-function pollXRButtons(){ const s = renderer.xr.getSession(); if (!s) return; let a = false, b = false; for (const src of s.inputSources){ const gp = src.gamepad; if (!gp) continue; if (gp.buttons[4] && gp.buttons[4].pressed) a = true; if (gp.buttons[5] && gp.buttons[5].pressed) b = true; } if (a && !prevA) mark(); if (b && !prevB) recenter(); prevA = a; prevB = b; }
+function pollXRButtons(){ const s = renderer.xr.getSession(); if (!s) return; let a = false, b = false, st = false; for (const src of s.inputSources){ const gp = src.gamepad; if (!gp) continue; if (gp.buttons[4] && gp.buttons[4].pressed) a = true; if (gp.buttons[5] && gp.buttons[5].pressed) b = true; if (gp.buttons[3] && gp.buttons[3].pressed) st = true; } if (a && !prevA){ mark(); peekUI(); } if (b && !prevB){ recenter(); peekUI(); } if (st && !prevSt) peekUI(); prevA = a; prevB = b; prevSt = st; }
+let prevSt = false;
 
 /* ---------- Mode téléphone ---------- */
 const stereo = new THREE.StereoCamera(); stereo.aspect = 0.5; stereo.eyeSep = 0.064;
@@ -3010,6 +3011,19 @@ function renderStereo(){ camera.updateMatrixWorld(); stereo.update(camera); rend
 /* ---------- Boucle ---------- */
 const clock = new THREE.Clock();
 let uiT = 0, hudT = 0;
+// Bandeau d'état : visible quelques secondes, puis masqué pendant l'exercice ; réapparaît à chaque changement d'état (pause, reprise, arrêt…) ou action.
+let peekUntil = performance.now() + 6000, lastState = null, hudOp = 1;
+function peekUI(sec=5){ peekUntil = Math.max(peekUntil, performance.now() + sec*1000); }
+window.vvPeek = peekUI;
+const statusEl = document.getElementById('status');
+statusEl.style.transition = 'opacity .6s ease, transform .6s ease';
+statusEl.addEventListener('pointerenter', () => peekUI(4));
+window.addEventListener('keydown', () => peekUI(), true);
+window.addEventListener('pointermove', e => { if (e.clientX > innerWidth - 340 && e.clientY > innerHeight - 110) peekUI(3); });
+function uiShown(dt){
+  if (S.state !== lastState){ lastState = S.state; peekUI(S.state === 'running' ? 4 : 5); }
+  return S.state !== 'running' || performance.now() < peekUntil;
+}
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), xr = renderer.xr.isPresenting;
   if (!xr){ if (cardboard) applyDeviceOrientation(); else camera.rotation.set(pitch, yaw, 0); }
@@ -3023,7 +3037,10 @@ renderer.setAnimationLoop(() => {
   updateFix(dt);
   if (audioCtx){ ambBus.gain.setTargetAtTime(S.state === 'idle' ? 0 : 0.25 + 0.75*S.k, audioCtx.currentTime, 0.4); if (amb && amb.update) amb.update(dt, S.k); metronome(); }
   if (xr) pollXRButtons();
-  hud.visible = G.hud && (xr || cardboard); if (hud.visible && (hudT += dt) > 0.25){ hudT = 0; drawHUD(); }
+  const show = uiShown(dt);
+  hudOp += ((show ? 1 : 0) - hudOp)*Math.min(1, dt*4); hud.material.opacity = hudOp;
+  hud.visible = G.hud && (xr || cardboard) && hudOp > 0.02; if (hud.visible && (hudT += dt) > 0.25){ hudT = 0; drawHUD(); }
+  if (statusEl._shown !== show){ statusEl._shown = show; statusEl.style.opacity = show ? '1' : '0'; statusEl.style.transform = show ? 'none' : 'translateY(8px)'; statusEl.style.pointerEvents = 'auto'; }
   if (cardboard && !xr) renderStereo(); else renderer.render(scene, camera);
   if ((uiT += dt) > 0.2){ uiT = 0; updateStatus(); }
 });
