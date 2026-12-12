@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Immersion VR — Rééducation visuo-vestibulaire</title>
+<style>
+:root{
+  --bg:#0b1016; --panel:#111821; --panel2:#17212d; --line:#243142; --txt:#e7edf4; --mut:#8a98aa;
+  --acc:#2dd4bf; --acc-d:#0f766e; --warn:#f59e0b; --danger:#ef4444; --ok:#22c55e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--txt);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+#c{position:fixed;top:0;left:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+@media (min-width:900px){ body:not(.panel-hidden):not(.cardboard) #c{left:380px;width:calc(100% - 380px)} }
+
+/* ---------- Panneau ---------- */
+#panel{position:fixed;top:0;left:0;bottom:0;width:min(380px,100vw);background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 18px 60px;transition:transform .25s ease;z-index:10}
+body.panel-hidden #panel,body.cardboard #panel{transform:translateX(-100%)}
+#panel::-webkit-scrollbar{width:8px}#panel::-webkit-scrollbar-thumb{background:#253244;border-radius:8px}
+.brand{display:flex;gap:10px;align-items:center;margin-bottom:4px}
+.brand .logo{width:34px;height:34px;border-radius:9px;background:conic-gradient(from 210deg,#0ea5e9,#2dd4bf,#a3e635,#0ea5e9);display:grid;place-items:center;color:#05202a;font-weight:800}
+h1{font-size:16px;margin:0;letter-spacing:.2px}
+.sub{color:var(--mut);font-size:12px;margin:0 0 14px}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mut);margin:22px 0 10px;font-weight:700}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+.card:hover{border-color:#36506b}
+.card.active{border-color:var(--acc);background:#0f2a2b}
+.card b{display:block;font-size:13px;font-weight:600}
+.card span{display:block;font-size:11px;color:var(--mut);margin-top:2px}
+.info{background:#0e1620;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:9px 11px;font-size:12px;color:#c4cfdb;margin-top:10px}
+.prm{margin:12px 0}
+.prm-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.prm label{font-size:12.5px;color:#cdd7e2}
+.prm output{font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--acc);font-weight:600;white-space:nowrap}
+.prm small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+select,input[type=text],input[type=number],textarea{width:100%;background:#0c131b;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:5px;outline:none}
+select:focus,input:focus,textarea:focus{border-color:var(--acc)}
+input[type=range]{width:100%;margin:8px 0 0;accent-color:var(--acc)}
+.levels{display:flex;gap:6px;margin-top:6px}
+.levels button{flex:1;padding:6px 0;border-radius:7px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-size:12px;font-weight:600}
+.levels button:hover{border-color:var(--acc)}
+.levels button.on{background:var(--acc);color:#04211f;border-color:var(--acc)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.check{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#cdd7e2;margin:10px 0;cursor:pointer}
+.check input{accent-color:var(--acc);width:16px;height:16px}
+.warn{display:none;margin-top:10px;background:#2a1e07;border:1px solid #6b4a0a;color:#fcd38a;border-radius:8px;padding:8px 10px;font-size:12px}
+.warn.show{display:block}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.btn{padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:13px}
+.btn:hover{border-color:#3b5370}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#04211f}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{background:#3a1010;border-color:#7f1d1d;color:#fecaca}
+.btn.wide{grid-column:1/-1}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.kbd{font-size:11px;color:var(--mut);margin-top:10px;line-height:1.7}
+.kbd kbd{background:#0c131b;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:10.5px;color:#cdd7e2}
+table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:8px}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{color:var(--mut);font-size:12px;padding:8px 0}
+.foot{color:#5f6e80;font-size:10.5px;margin-top:24px}
+
+/* ---------- Barre haute & statut ---------- */
+#topbar{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:11;flex-wrap:wrap;justify-content:flex-end}
+#topbar .btn{background:rgba(17,24,33,.88);backdrop-filter:blur(6px)}
+#topbar .btn.primary{background:var(--acc)}
+body.cardboard #topbar,body.cardboard #status{display:none}
+#status{position:fixed;bottom:14px;right:14px;z-index:11;background:rgba(10,15,21,.88);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:12px;padding:9px 14px;display:flex;align-items:center;gap:12px;min-width:250px}
+#status .dot{width:10px;height:10px;border-radius:50%;background:#64748b;flex:none}
+#status .dot.run{background:var(--ok);box-shadow:0 0 0 4px rgba(34,197,94,.18)}
+#status .dot.pause{background:var(--warn)}
+#status .dot.stop{background:var(--danger)}
+#status .lbl{font-weight:600;font-size:13px}
+#status .time{font-variant-numeric:tabular-nums;color:var(--mut);font-size:12px}
+#status .bar{width:70px;height:5px;border-radius:5px;background:#1e293b;overflow:hidden;margin-left:auto}
+#status .bar i{display:block;height:100%;width:0;background:var(--acc)}
+#xrnote{position:fixed;top:56px;right:12px;z-index:11;max-width:300px;font-size:11.5px;color:#cbd5e1;background:rgba(10,15,21,.85);border:1px solid var(--line);border-radius:8px;padding:7px 10px;display:none}
+#toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:#0f2a2b;border:1px solid var(--acc-d);color:#ccfbf1;padding:8px 14px;border-radius:9px;font-size:13px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+
+/* ---------- Modales ---------- */
+.modal{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
+.modal.show{display:flex}
+.dialog{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:560px;width:100%;padding:22px;max-height:92vh;overflow:auto}
+.dialog h3{margin:0 0 6px;font-size:17px}
+.dialog p,.dialog li{font-size:13px;color:#c9d4df}
+.dialog ul{padding-left:18px;margin:8px 0}
+.dialog .btns{margin-top:16px}
+.eva{display:flex;align-items:center;gap:10px}
+.eva output{min-width:34px;text-align:right;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<aside id="panel">
+  <div class="brand"><div class="logo">VV</div><h1>Immersion visuo-vestibulaire</h1></div>
+  <p class="sub">Scènes d’adaptation · WebXR · casque autonome ou téléphone</p>
+
+  <h2>Scène</h2>
+  <div class="cards" id="cards"></div>
+  <div class="info" id="sceneInfo"></div>
+
+  <h2>Paramètres de la scène</h2>
+  <div>
+    <label style="font-size:12.5px;color:#cdd7e2">Niveau de progression</label>
+    <div class="levels" id="levels"></div>
+  </div>
+  <div id="params"></div>
+  <div class="warn" id="warn"></div>
+
+  <h2>Options de séance</h2>
+  <div class="prm">
+    <label>Point de fixation</label>
+    <select id="optFix">
+      <option value="none">Aucun (regard libre)</option>
+      <option value="head">Lié à la tête (suppression du nystagmus optocinétique)</option>
+      <option value="world">Fixe dans la scène</option>
+    </select>
+  </div>
+  <div class="row2">
+    <div class="prm"><label>Durée (min)</label><input type="number" id="optDur" min="0.5" max="30" step="0.5" value="3"></div>
+    <div class="prm"><label>Délai d’entrée VR (s)</label><input type="number" id="optDelay" min="0" max="30" step="1" value="5"></div>
+    <div class="prm"><label>Montée progressive (s)</label><input type="number" id="optRamp" min="1" max="60" step="1" value="10"></div>
+    <div class="prm"><label>Arrêt progressif (s)</label><input type="number" id="optFade" min="1" max="20" step="1" value="4"></div>
+  </div>
+  <div class="prm">
+    <label>Métronome — mouvements de tête (bip alterné G/D)</label>
+    <select id="optMetro">
+      <option value="0">Désactivé</option>
+      <option value="0.25">0,25 Hz (1 mouvement / 4 s)</option>
+      <option value="0.5">0,5 Hz</option>
+      <option value="1">1 Hz</option>
+      <option value="1.5">1,5 Hz</option>
+      <option value="2">2 Hz</option>
+    </select>
+  </div>
+  <label class="check"><input type="checkbox" id="optHud" checked> Afficher minuteur et état dans le casque</label>
+  <label class="check"><input type="checkbox" id="optAuto" checked> Démarrer la séance à l’entrée en VR</label>
+
+  <h2>Séance</h2>
+  <div class="prm"><label>Patient (initiales ou n° interne)</label><input type="text" id="patient" placeholder="ex. J.D. — pas de nom complet"></div>
+  <div class="prm">
+    <div class="prm-h"><label>Symptômes avant séance (0–10)</label><output id="evaBeforeOut">0</output></div>
+    <input type="range" id="evaBefore" min="0" max="10" step="1" value="0">
+  </div>
+  <div class="btns">
+    <button class="btn primary" id="btnStart">Démarrer</button>
+    <button class="btn" id="btnStop" disabled>Arrêt progressif</button>
+    <button class="btn" id="btnMark" disabled>Marquer un symptôme</button>
+    <button class="btn danger" id="btnKill" disabled>Arrêt immédiat</button>
+  </div>
+  <div class="kbd">
+    Clavier : <kbd>Espace</kbd> démarrer / pause · <kbd>S</kbd> arrêt progressif · <kbd>X</kbd> arrêt immédiat · <kbd>M</kbd> marquer · <kbd>R</kbd> recentrer · <kbd>H</kbd> panneau<br>
+    Manettes : <kbd>Gâchette</kbd> pause / reprise · <kbd>Grip</kbd> arrêt progressif · <kbd>A</kbd>/<kbd>X</kbd> marquer un symptôme<br>
+    Téléphone : double-tap pour quitter le mode casque
+  </div>
+
+  <h2>Journal des séances</h2>
+  <div id="journal"></div>
+  <div class="btns">
+    <button class="btn" id="btnCSV">Exporter CSV</button>
+    <button class="btn" id="btnCopy">Copier</button>
+    <button class="btn wide" id="btnClear" style="color:#fca5a5">Effacer le journal</button>
+  </div>
+  <p class="foot">Les données restent sur cet appareil (stockage local du navigateur). Aucun envoi réseau.</p>
+</aside>
+
+<div id="topbar">
+  <button class="btn" id="btnPanel" title="Afficher / masquer le panneau (H)">☰ Panneau</button>
+  <button class="btn" id="btnCard" title="Téléphone dans un casque type Cardboard">Mode téléphone</button>
+  <button class="btn primary" id="btnVR">Entrer en VR</button>
+</div>
+<div id="xrnote"></div>
+
+<div id="status">
+  <div class="dot" id="stDot"></div>
+  <div><div class="lbl" id="stLbl">Prêt</div><div class="time" id="stTime">—</div></div>
+  <div class="bar" title="Intensité du stimulus"><i id="stBar"></i></div>
+</div>
+<div id="toast"></div>
+
+<!-- Avertissement initial -->
+<div class="modal show" id="safety">
+  <div class="dialog">
+    <h3>Avant utilisation</h3>
+    <p>Outil d’aide à la rééducation visuo-vestibulaire, à utiliser <b>sous supervision d’un professionnel</b>. Il ne remplace pas le bilan ni le jugement clinique.</p>
+    <ul>
+      <li><b>Précautions / contre-indications à évaluer :</b> épilepsie photosensible, crise vestibulaire aiguë en cours, migraine vestibulaire en phase active, pathologie cardiovasculaire instable, anxiété sévère ou attaques de panique non stabilisées, cervicalgie importante (si mouvements de tête).</li>
+      <li>Patient <b>assis</b> sur une chaise stable sans roulettes pour les premières séances ; espace dégagé.</li>
+      <li>Commencer au niveau 1, séances courtes, progression selon la tolérance. Une hausse modérée et transitoire des symptômes est attendue en habituation ; arrêter si elle devient importante ou persiste.</li>
+      <li>Le tambour optocinétique produit un défilement de motifs contrastés : une alerte s’affiche si la fréquence temporelle dépasse 3 Hz.</li>
+    </ul>
+    <div class="btns"><button class="btn primary wide" id="btnSafetyOk">J’ai compris</button></div>
+  </div>
+</div>
+
+<!-- Fin de séance -->
+<div class="modal" id="after">
+  <div class="dialog">
+    <h3>Fin de séance</h3>
+    <p id="afterSummary"></p>
+    <div class="prm">
+      <div class="prm-h"><label>Symptômes après séance (0–10)</label><output id="evaAfterOut">0</output></div>
+      <input type="range" id="evaAfter" min="0" max="10" step="1" value="0">
+    </div>
+    <div class="prm"><label>Observations</label><textarea id="afterNotes" rows="3" placeholder="Nausées, instabilité, stratégie de regard, tolérance…"></textarea></div>
+    <div class="btns">
+      <button class="btn" id="btnAfterSkip">Ne pas enregistrer</button>
+      <button class="btn primary" id="btnAfterSave">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+/* =========================================================
+   Moteur
+   ========================================================= */
+const EYE = 1.6;                       // hauteur des yeux de référence (m)
+const $ = s => document.querySelector(s);
+const deg = THREE.MathUtils.degToRad;
+const rand = (a,b) => a + Math.random()*(b-a);
+const pick = a => a[(Math.random()*a.length)|0];
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.xr.enabled = true;
+try{ renderer.xr.setFoveation(0); }catch(e){}   // pas de flou périphérique : la périphérie compte
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 1000);
+camera.rotation.order = 'YXZ';
+camera.position.set(0, EYE, 0);
+scene.add(camera);
+const world = new THREE.Group();
+scene.add(world);
+
+function resize(){
+  const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+function gray(v){ const x = Math.round(clamp(v,0,1)*255); return `rgb(${x},${x},${x})`; }
+function canvasTex(w, h, draw, {repeat=[1,1], clampEdge=false}={}){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  t.repeat.set(repeat[0], repeat[1]);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+function addBox(parent, w, h, d, color, x, y, z, basic=false){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+    basic ? new THREE.MeshBasicMaterial({color}) : new THREE.MeshLambertMaterial({color}));
+  m.position.set(x,y,z); parent.add(m); return m;
+}
+function disposeTree(o){
+  o.traverse(n => {
+    if (n.geometry) n.geometry.dispose();
+    if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m => {
+      for (const k in m) { const v = m[k]; if (v && v.isTexture) v.dispose(); }
+      m.dispose();
+    });
+  });
+}
+
+/* =========================================================
+   Scènes
+   Chaque scène : build(p) -> { root, background, fog, update(dt,k), onParam(key) }
+   k = intensité 0..1 (montée / arrêt progressifs)
+   ========================================================= */
+const SCENES = {
+
+/* ---------- 1. Tambour optocinétique ---------- */
+drum: {
+  name:'Tambour optocinétique', tag:'Vection circulaire',
+  info:'Stimulation optocinétique plein champ. Habituation de la dépendance visuelle et du vertige visuel (Pavlou et al., 2004). En roulis, associée au métronome (roulis de tête rythmé), elle reprend le principe du protocole de réadaptation du mal de débarquement (Dai et al., 2014).',
+  params:[
+    {key:'speed', label:'Vitesse angulaire', unit:'°/s', min:5, max:120, step:1, value:20, levels:[10,20,35,60,90]},
+    {key:'axis', label:'Axe de rotation', type:'select', value:'yaw', rebuild:true,
+      options:[['yaw','Lacet — défilement horizontal'],['pitch','Tangage — défilement vertical'],['roll','Roulis — rotation torsionnelle']]},
+    {key:'dir', label:'Sens', type:'select', value:'1',
+      options:[['1','Sens 1  (← · ↑ · ↺)'],['-1','Sens 2  (→ · ↓ · ↻)']]},
+    {key:'stripes', label:'Paires de bandes (cycles / 360°)', unit:'', min:6, max:48, step:2, value:18, levels:[10,14,18,24,32]},
+    {key:'contrast', label:'Contraste', unit:'%', min:5, max:100, step:5, value:50, levels:[30,45,60,80,100]},
+    {key:'flip', label:'Inversion de sens toutes les', unit:'s', min:0, max:60, step:5, value:0, hint:'0 = désactivé · inversion lissée sur 2 s'},
+  ],
+  build(p){
+    const m = 0.42;                                    // luminance moyenne (fond)
+    const root = new THREE.Group(); root.position.y = EYE;
+    const orient = new THREE.Group(); root.add(orient);
+    if (p.axis === 'pitch') orient.rotation.z = -Math.PI/2;   // pôle sur X
+    if (p.axis === 'roll')  orient.rotation.x =  Math.PI/2;   // pôle sur Z (axe du regard)
+    const geo = p.axis === 'roll'
+      ? new THREE.SphereGeometry(20, 128, 64)
+      : new THREE.SphereGeometry(20, 128, 48, 0, Math.PI*2, Math.PI/6, Math.PI*2/3); // bande ±60°, pôles neutres
+    const mat = new THREE.MeshBasicMaterial({side:THREE.BackSide, fog:false});
+    const sph = new THREE.Mesh(geo, mat); orient.add(sph);
+    let tex = null;
+    const paint = () => {
+      if (tex) tex.dispose();
+      const C = p.contrast/100;
+      tex = canvasTex(256, 8, (g,w,h) => {
+        g.fillStyle = gray(m*(1+C)); g.fillRect(0,0,w/2,h);
+        g.fillStyle = gray(m*(1-C)); g.fillRect(w/2,0,w/2,h);
+      }, {repeat:[p.stripes,1]});
+      mat.map = tex; mat.needsUpdate = true;
+    };
+    paint();
+    let flipT = 0, sgnTarget = 1, sgn = 1;
+    return {
+      root, background:new THREE.Color(gray(m)),
+      update(dt,k){
+        if (p.flip > 0 && k > 0.01){ flipT += dt; if (flipT >= p.flip){ flipT = 0; sgnTarget *= -1; } }
+        else if (p.flip <= 0) sgnTarget = 1;
+        sgn += clamp(sgnTarget - sgn, -dt, dt);       // inversion progressive (2 s)
+        sph.rotation.y += Number(p.dir) * sgn * deg(p.speed) * k * dt;
+      },
+      onParam(key){ if (key === 'contrast' || key === 'stripes') paint(); }
+    };
+  }
+},
+
+/* ---------- 2. Champ d'étoiles ---------- */
+stars: {
+  name:'Champ d’étoiles', tag:'Vection linéaire',
+  info:'Flux optique d’expansion, de contraction ou de translation, sans repère fixe. Tolérance au défilement (conduite, tunnels, écrans). La rotation en roulis ajoute un effet « tunnel » plus provocant.',
+  params:[
+    {key:'speed', label:'Vitesse simulée', unit:'m/s', min:0.5, max:20, step:0.5, value:3, levels:[1.5,3,5,8,13]},
+    {key:'dir', label:'Direction du déplacement simulé', type:'select', value:'fwd',
+      options:[['fwd','Avant'],['back','Arrière'],['left','Latéral gauche'],['right','Latéral droit'],['up','Montée'],['down','Descente']]},
+    {key:'roll', label:'Rotation en roulis', unit:'°/s', min:-60, max:60, step:5, value:0, levels:[0,0,10,20,30]},
+    {key:'density', label:'Densité', unit:'points', min:500, max:8000, step:500, value:2500, levels:[1000,2000,3000,4500,6500], rebuild:true},
+    {key:'size', label:'Taille des points', unit:'', min:0.05, max:0.4, step:0.01, value:0.14},
+    {key:'contrast', label:'Luminosité', unit:'%', min:10, max:100, step:5, value:70, levels:[40,55,70,85,100]},
+  ],
+  build(p){
+    const R = 22, N = p.density;
+    const root = new THREE.Group(); root.position.y = EYE;
+    const pos = new Float32Array(N*3);
+    for (let i=0;i<N*3;i++) pos[i] = rand(-R,R);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    const dot = canvasTex(64,64,(g)=>{
+      const gr = g.createRadialGradient(32,32,0,32,32,32);
+      gr.addColorStop(0,'#fff'); gr.addColorStop(.45,'rgba(255,255,255,.85)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0,0,64,64);
+    }, {clampEdge:true});
+    const mat = new THREE.PointsMaterial({size:p.size, map:dot, transparent:true, depthWrite:false, color:0xffffff});
+    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; root.add(pts);
+    const DIRS = {fwd:[0,0,1], back:[0,0,-1], left:[1,0,0], right:[-1,0,0], up:[0,-1,0], down:[0,1,0]};
+    const lum = () => mat.color.setScalar(p.contrast/100);
+    lum();
+    const bg = 0x02040a;
+    return {
+      root, background:new THREE.Color(bg), fog:new THREE.Fog(bg, 3, R),
+      update(dt,k){
+        const d = DIRS[p.dir], v = p.speed*k*dt, a = deg(p.roll)*k*dt, c = Math.cos(a), s = Math.sin(a);
+        const R2 = 2*R;
+        for (let i=0;i<N*3;i+=3){
+          let x = pos[i] + d[0]*v, y = pos[i+1] + d[1]*v, z = pos[i+2] + d[2]*v;
+          if (a !== 0){ const nx = x*c - y*s; y = x*s + y*c; x = nx; }
+          if (x > R) x -= R2; else if (x < -R) x += R2;
+          if (y > R) y -= R2; else if (y < -R) y += R2;
+          if (z > R) z -= R2; else if (z < -R) z += R2;
+          pos[i] = x; pos[i+1] = y; pos[i+2] = z;
+        }
+        geo.attributes.position.needsUpdate = true;
+      },
+      onParam(key){ if (key === 'size') mat.size = p.size; if (key === 'contrast') lum(); }
+    };
+  }
+},
+
+/* ---------- 3. Allée de supermarché ---------- */
+market: {
+  name:'Allée de supermarché', tag:'Vertige visuel',
+  info:'Rayonnages chargés et défilement en marche : exposition graduée du « syndrome du supermarché » / vertige visuel (Bronstein, 1995). L’allure « arrêts / redémarrages » ajoute des accélérations visuelles.',
+  params:[
+    {key:'speed', label:'Vitesse de marche', unit:'m/s', min:0, max:3, step:0.1, value:0.6, levels:[0.3,0.6,0.9,1.3,1.8]},
+    {key:'mode', label:'Allure', type:'select', value:'const',
+      options:[['const','Constante'],['stopgo','Arrêts / redémarrages (cycle 6 s)'],['sway','Marche avec oscillations de la tête']]},
+    {key:'complexity', label:'Charge visuelle', unit:'/ 5', min:1, max:5, step:1, value:2, levels:[1,2,3,4,5], rebuild:true},
+  ],
+  build(p){
+    const root = new THREE.Group(), aisle = new THREE.Group(); root.add(aisle);
+    const SEG = 8, NSEG = 10, Z0 = 12, LEN = SEG*NSEG, ZC = Z0 - LEN/2;
+    const BG = '#e9edf2';
+    // sol
+    const floorTex = canvasTex(128,128,(g)=>{ g.fillStyle='#d9dde2'; g.fillRect(0,0,128,128); g.fillStyle='#b9bec5'; g.fillRect(0,0,128,3); g.fillRect(0,0,3,128); }, {repeat:[3.6/0.6, LEN/0.6]});
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.6, LEN), new THREE.MeshLambertMaterial({map:floorTex}));
+    floor.rotation.x = -Math.PI/2; floor.position.z = ZC; aisle.add(floor);
+    // plafond + dalles lumineuses
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(3.8, LEN), new THREE.MeshLambertMaterial({color:0xf0f2f4}));
+    ceil.rotation.x = Math.PI/2; ceil.position.set(0, 3.2, ZC); aisle.add(ceil);
+    for (let z = Z0; z > Z0-LEN; z -= 4) addBox(aisle, 0.6, 0.04, 2.0, 0xffffff, 0, 3.17, z-2, true);
+    // structures des rayons
+    const levelsY = [0.08, 0.5, 0.92, 1.34, 1.76];
+    for (const s of [-1,1]){
+      addBox(aisle, 0.05, 2.25, LEN, 0xc9ced6, s*1.87, 1.125, ZC);
+      for (const y of levelsY){ addBox(aisle, 0.56, 0.03, LEN, 0x9aa3ae, s*1.58, y, ZC).material.color.set('#aab2bc'); addBox(aisle, 0.02, 0.06, LEN, 0xffffff, s*1.30, y+0.01, ZC); }
+      for (let z = Z0; z >= Z0-LEN; z -= 2) addBox(aisle, 0.56, 2.25, 0.04, 0x8b949f, s*1.58, 1.125, z);
+    }
+    // produits (motif aléatoire répété par segment => défilement sans couture)
+    const vivid = ['#e63946','#f1c40f','#2a9d8f','#264653','#e76f51','#8e44ad','#3498db','#27ae60','#ff7f50','#ffffff','#d35400','#16a085','#f39c12','#c2185b','#1e88e5'];
+    const muted = ['#b8b0a2','#a3a9b0','#c2b9a7','#9aa59a','#b5a8a0','#c9c3b8'];
+    const fill = 0.35 + 0.13*p.complexity, pVivid = 0.1 + 0.9*(p.complexity-1)/4;
+    const items = [];
+    for (const s of [-1,1]) for (const y0 of levelsY){
+      let z = 0;
+      while (z < SEG){
+        const w = rand(0.10, p.complexity >= 4 ? 0.3 : 0.4);
+        if (Math.random() < fill){
+          const h = rand(0.14, 0.36), d = rand(0.22, 0.42);
+          const col = Math.random() < pVivid ? pick(vivid) : pick(muted);
+          items.push([s*(1.84 - d/2), y0 + 0.015 + h/2, -z - w/2, w, h, d, col]);
+        }
+        z += w + 0.012;
+      }
+    }
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshLambertMaterial(), items.length*NSEG);
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), Co = new THREE.Color();
+    let n = 0;
+    for (let sgi=0; sgi<NSEG; sgi++){
+      const zo = Z0 - sgi*SEG;
+      for (const it of items){
+        V.set(it[0], it[1], zo + it[2]); Sc.set(it[5], it[4], it[3]);
+        M.compose(V, Q, Sc); inst.setMatrixAt(n, M); inst.setColorAt(n, Co.set(it[6])); n++;
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    aisle.add(inst);
+    // panneaux suspendus
+    if (p.complexity >= 2) for (let sgi=0; sgi<NSEG; sgi++){
+      addBox(aisle, 1.2, 0.35, 0.03, new THREE.Color(pick(vivid)).getHex(), 0, 2.7, Z0 - sgi*SEG - 4, true);
+    }
+    root.add(new THREE.HemisphereLight(0xffffff, 0xb8b8b8, 2.4));
+    const dl = new THREE.DirectionalLight(0xffffff, 1.0); dl.position.set(1,4,2); root.add(dl);
+    let off = 0, tt = 0;
+    return {
+      root, background:new THREE.Color(BG), fog:new THREE.Fog(BG, 10, 55),
+      update(dt,k){
+        tt += dt;
+        let v = p.speed;
+        if (p.mode === 'stopgo') v *= 0.5 - 0.5*Math.cos(tt*2*Math.PI/6);
+        off += v*k*dt;
+        aisle.position.z = off % SEG;
+        if (p.mode === 'sway' && p.speed > 0){
+          const f = 1.8;                                  // cadence de pas (Hz)
+          aisle.position.x = 0.03*k*Math.sin(Math.PI*f*tt);
+          aisle.position.y = 0.02*k*Math.sin(2*Math.PI*f*tt);
+        } else { aisle.position.x = 0; aisle.position.y = 0; }
+      }
+    };
+  }
+},
+
+/* ---------- 4. Hall de gare ---------- */
+crowd: {
+  name:'Hall de gare — foule', tag:'Environnement dynamique',
+  info:'Personnes en mouvement autour d’un observateur immobile : le flux optique ne correspond à aucun déplacement propre. Préparation aux lieux publics (gares, centres commerciaux, rues passantes).',
+  params:[
+    {key:'count', label:'Nombre de personnes', unit:'', min:10, max:250, step:10, value:40, levels:[20,40,70,120,180], rebuild:true},
+    {key:'speed', label:'Vitesse de marche', unit:'m/s', min:0.3, max:2.5, step:0.1, value:1.0, levels:[0.6,0.9,1.2,1.5,1.9]},
+    {key:'flow', label:'Flux', type:'select', value:'random', rebuild:true,
+      options:[['random','Aléatoire'],['lateral','Croisement latéral'],['frontal','Face à face'],['mixed','Mixte + changements de direction']]},
+    {key:'near', label:'Distance minimale à l’observateur', unit:'m', min:0.8, max:4, step:0.2, value:1.6, levels:[3,2.4,1.8,1.3,1]},
+  ],
+  build(p){
+    const root = new THREE.Group(), BG = '#dde5ee';
+    const floorTex = canvasTex(256,256,(g)=>{ g.fillStyle='#c3c8ce'; g.fillRect(0,0,256,256); g.fillStyle='#a8adb4'; g.fillRect(0,0,128,128); g.fillRect(128,128,128,128); }, {repeat:[40,40]});
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80,80), new THREE.MeshLambertMaterial({map:floorTex}));
+    floor.rotation.x = -Math.PI/2; root.add(floor);
+    const wallTex = canvasTex(512,256,(g)=>{ g.fillStyle='#e7e1d6'; g.fillRect(0,0,512,256); g.fillStyle='#9fb8cc';
+      for (let x=20; x<512; x+=64){ g.fillRect(x,40,40,90); g.fillRect(x,150,40,70); } }, {repeat:[10,1]});
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(30,30,12,64,1,true), new THREE.MeshLambertMaterial({map:wallTex, side:THREE.BackSide}));
+    wall.position.y = 6; root.add(wall);
+    const roof = new THREE.Mesh(new THREE.CircleGeometry(30,64), new THREE.MeshLambertMaterial({color:0xeef2f6}));
+    roof.rotation.x = Math.PI/2; roof.position.y = 12; root.add(roof);
+    const colGeo = new THREE.CylinderGeometry(0.35,0.35,12,20), colMat = new THREE.MeshLambertMaterial({color:0xb7bec7});
+    for (const [r,nb,o] of [[11,10,0],[21,14,0.2]]) for (let i=0;i<nb;i++){
+      const a = o + i/nb*Math.PI*2, c = new THREE.Mesh(colGeo, colMat); c.position.set(Math.cos(a)*r, 6, Math.sin(a)*r); root.add(c);
+    }
+    // tableau des départs
+    const boardTex = canvasTex(512,256,(g)=>{ g.fillStyle='#0b1f3a'; g.fillRect(0,0,512,256); g.fillStyle='#ffd23f'; g.font='bold 30px sans-serif'; g.fillText('DÉPARTS',20,42);
+      g.font='22px monospace'; ['08:12  LYON        V12','08:20  BORDEAUX    V4','08:31  LILLE       V7','08:45  NANTES      V2','09:02  STRASBOURG  V9'].forEach((t,i)=>g.fillText(t,20,85+i*34)); }, {clampEdge:true});
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(4,2), new THREE.MeshBasicMaterial({map:boardTex}));
+    board.position.set(0,4.5,-16); root.add(board);
+    // personnes
+    const N = p.count, R = 18;
+    const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.22,1.1,4,10), new THREE.MeshLambertMaterial(), N);
+    const heads  = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12,14,10), new THREE.MeshLambertMaterial(), N);
+    const cloth = ['#2b2d42','#8d99ae','#ef233c','#3a86ff','#fb8500','#264653','#6a4c93','#1b998b','#e9c46a','#5c677d','#d62828','#ffffff','#111111'];
+    const skin = ['#f1c27d','#e0ac69','#c68642','#8d5524','#ffdbac'];
+    const C = new THREE.Color();
+    const X = new Float32Array(N), Z = new Float32Array(N), H = new Float32Array(N), HT = new Float32Array(N), SP = new Float32Array(N), PH = new Float32Array(N), TT = new Float32Array(N);
+    const heading = () => {
+      switch (p.flow){
+        case 'lateral': return (Math.random()<.5 ? 0 : Math.PI) + rand(-.15,.15);
+        case 'frontal': return (Math.random()<.5 ? Math.PI/2 : -Math.PI/2) + rand(-.15,.15);
+        default: return rand(0, Math.PI*2);
+      }
+    };
+    for (let i=0;i<N;i++){
+      let x, z; do { x = rand(-R,R); z = rand(-R,R); } while (Math.hypot(x,z) < 2.5);
+      X[i] = x; Z[i] = z; H[i] = HT[i] = heading(); SP[i] = rand(.75,1.25); PH[i] = rand(0,6.28); TT[i] = rand(2,6);
+      bodies.setColorAt(i, C.set(pick(cloth))); heads.setColorAt(i, C.set(pick(skin)));
+    }
+    root.add(bodies, heads);
+    root.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 2.2));
+    const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(5,10,3); root.add(dl);
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1,1,1);
+    const place = () => {
+      for (let i=0;i<N;i++){
+        const bob = 0.025*Math.abs(Math.sin(PH[i]));
+        V.set(X[i], 0.77+bob, Z[i]); M.compose(V,Q,ONE); bodies.setMatrixAt(i,M);
+        V.set(X[i], 1.66+bob, Z[i]); M.compose(V,Q,ONE); heads.setMatrixAt(i,M);
+      }
+      bodies.instanceMatrix.needsUpdate = true; heads.instanceMatrix.needsUpdate = true;
+    };
+    place();
+    return {
+      root, background:new THREE.Color(BG), fog:new THREE.Fog(BG, 12, 34),
+      update(dt,k){
+        if (k <= 0) return;
+        for (let i=0;i<N;i++){
+          if (p.flow === 'mixed'){ TT[i] -= dt*k; if (TT[i] <= 0){ TT[i] = rand(2,6); HT[i] = H[i] + rand(-1.6,1.6); } H[i] += clamp(HT[i]-H[i], -1.2*dt, 1.2*dt); }
+          const s = p.speed*SP[i]*k*dt;
+          let x = X[i] + Math.cos(H[i])*s, z = Z[i] + Math.sin(H[i])*s;
+          if (x > R) x -= 2*R; else if (x < -R) x += 2*R;
+          if (z > R) z -= 2*R; else if (z < -R) z += 2*R;
+          const r = Math.hypot(x,z);
+          if (r < p.near && r > 1e-4){ x *= p.near/r; z *= p.near/r; }
+          X[i] = x; Z[i] = z; PH[i] += s*5.5;
+        }
+        place();
+      }
+    };
+  }
+},
+
+/* ---------- 5. Pièce basculante ---------- */
+room: {
+  name:'Pièce basculante', tag:'Verticale subjective',
+  info:'Référentiel visuel incliné ou oscillant (paradigme de la « tilted room »). Travail de la dépendance au champ visuel et de la verticale subjective. Patient assis de préférence ; debout uniquement à un stade avancé, avec parade.',
+  params:[
+    {key:'mode', label:'Mouvement', type:'select', value:'osc_roll',
+      options:[['osc_roll','Oscillation en roulis'],['osc_pitch','Oscillation en tangage'],['circ','Oscillation combinée (circulaire)'],['fix_roll','Inclinaison fixe — roulis'],['fix_pitch','Inclinaison fixe — tangage']]},
+    {key:'amp', label:'Amplitude', unit:'°', min:1, max:30, step:1, value:6, levels:[3,6,10,15,22]},
+    {key:'freq', label:'Fréquence d’oscillation', unit:'Hz', min:0.05, max:0.5, step:0.01, value:0.12, levels:[0.08,0.12,0.18,0.25,0.33]},
+    {key:'side', label:'Sens de l’inclinaison fixe', type:'select', value:'1', options:[['1','Gauche / avant'],['-1','Droite / arrière']]},
+  ],
+  build(p){
+    const root = new THREE.Group(), pivot = new THREE.Group(), room = new THREE.Group();
+    pivot.position.y = EYE; room.position.y = -EYE; pivot.add(room); root.add(pivot);
+    const W = 6, Hh = 2.8, D = 7, ZC = -1;
+    const floorTex = canvasTex(256,256,(g)=>{ g.fillStyle='#e8e2d6'; g.fillRect(0,0,256,256); g.fillStyle='#3b3f47'; g.fillRect(0,0,128,128); g.fillRect(128,128,128,128); }, {repeat:[W,D]});
+    const wallTex = canvasTex(256,256,(g)=>{ g.fillStyle='#dccfb4'; g.fillRect(0,0,256,256); g.fillStyle='#b8a47f'; for (let x=0;x<256;x+=64) g.fillRect(x,0,9,256); }, {repeat:[8,1]});
+    const wallMat = new THREE.MeshLambertMaterial({map:wallTex, side:THREE.BackSide});
+    const box = new THREE.Mesh(new THREE.BoxGeometry(W,Hh,D), [
+      wallMat, wallMat,
+      new THREE.MeshLambertMaterial({color:0xf2f1ec, side:THREE.BackSide}),
+      new THREE.MeshLambertMaterial({map:floorTex, side:THREE.BackSide}),
+      wallMat, wallMat]);
+    box.position.set(0, Hh/2, ZC); room.add(box);
+    const zF = ZC - D/2 + 0.03, zB = ZC + D/2 - 0.03;
+    // plinthes (repères horizontaux)
+    addBox(room, W, 0.1, 0.02, 0x4a3b2a, 0, 0.05, zF); addBox(room, W, 0.1, 0.02, 0x4a3b2a, 0, 0.05, zB);
+    addBox(room, 0.02, 0.1, D, 0x4a3b2a, -W/2+0.03, 0.05, ZC); addBox(room, 0.02, 0.1, D, 0x4a3b2a, W/2-0.03, 0.05, ZC);
+    // fenêtre (mur avant)
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.1), new THREE.MeshBasicMaterial({color:0xbfe3ff}));
+    pane.position.set(0,1.55,zF+0.005); room.add(pane);
+    const fw = 0xf5f5f5;
+    addBox(room,1.72,0.06,0.06,fw,0,2.1,zF+0.03); addBox(room,1.72,0.06,0.06,fw,0,1.0,zF+0.03);
+    addBox(room,0.06,1.16,0.06,fw,-0.83,1.55,zF+0.03); addBox(room,0.06,1.16,0.06,fw,0.83,1.55,zF+0.03);
+    addBox(room,0.04,1.1,0.05,fw,0,1.55,zF+0.03); addBox(room,1.6,0.04,0.05,fw,0,1.55,zF+0.03);
+    // cadres
+    for (const x of [-2,2]){ addBox(room,0.8,0.6,0.03,0x2b2b2b,x,1.6,zF+0.02); addBox(room,0.68,0.48,0.01,x<0?0x5b8c5a:0xc06c4a,x,1.6,zF+0.04); }
+    // porte (mur gauche)
+    const xL = -W/2 + 0.03;
+    addBox(room,0.04,2.0,0.85,0x8b5a2b,xL+0.02,1.0,-0.4);
+    addBox(room,0.08,2.1,0.07,0xf0ece4,xL+0.03,1.05,-0.86); addBox(room,0.08,2.1,0.07,0xf0ece4,xL+0.03,1.05,0.06);
+    addBox(room,0.08,0.07,1.0,0xf0ece4,xL+0.03,2.1,-0.4); addBox(room,0.06,0.04,0.12,0xd4af37,xL+0.07,1.0,-0.72);
+    // bibliothèque (mur droit)
+    const xR = W/2 - 0.2;
+    addBox(room,0.35,2.0,0.04,0x6b4f35,xR,1.0,-1.8); addBox(room,0.35,2.0,0.04,0x6b4f35,xR,1.0,-0.6);
+    const shelfY = [0.02,0.42,0.82,1.22,1.62,1.98];
+    shelfY.forEach(y => addBox(room,0.35,0.03,1.2,0x6b4f35,xR,y,-1.2));
+    const bookCols = ['#7f1d1d','#1e3a8a','#14532d','#a16207','#4c1d95','#0f766e','#9a3412','#334155'];
+    const books = []; shelfY.slice(0,5).forEach(y => { let z = -1.77; while (z < -0.66){ const w = rand(.03,.06), h = rand(.2,.33); if (Math.random() < .85) books.push([xR, y+0.015+h/2, z+w/2, w, h]); z += w+0.004; } });
+    const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshLambertMaterial(), books.length);
+    const M = new THREE.Matrix4(), Co = new THREE.Color();
+    books.forEach((b,i) => { M.compose(new THREE.Vector3(b[0],b[1],b[2]), new THREE.Quaternion(), new THREE.Vector3(0.24,b[4],b[3])); bm.setMatrixAt(i,M); bm.setColorAt(i, Co.set(pick(bookCols))); });
+    room.add(bm);
+    // table + vase
+    addBox(room,1.4,0.05,0.8,0xa0522d,0,0.75,-2);
+    for (const [x,z] of [[-.65,-2.35],[.65,-2.35],[-.65,-1.65],[.65,-1.65]]) addBox(room,0.05,0.73,0.05,0x7a3e1d,x,0.365,z);
+    const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,0.28,20), new THREE.MeshLambertMaterial({color:0x2a6f97})); vase.position.set(0.3,0.92,-2); room.add(vase);
+    // suspension
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.008,0.6,8), new THREE.MeshLambertMaterial({color:0x222222})); cord.position.set(0,2.5,-1.5); room.add(cord);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.25,0.22,28,1,true), new THREE.MeshLambertMaterial({color:0xf5deb3, side:THREE.DoubleSide})); shade.position.set(0,2.12,-1.5); room.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05,12,8), new THREE.MeshBasicMaterial({color:0xfff6d5})); bulb.position.set(0,2.05,-1.5); room.add(bulb);
+    room.add(new THREE.HemisphereLight(0xfff6e8, 0x5a4a3a, 1.8));
+    const pl = new THREE.PointLight(0xfff0d8, 8, 0, 1); pl.position.set(0,2.0,-1.5); room.add(pl);
+    let ph = 0;
+    return {
+      root, background:new THREE.Color(0x000000),
+      update(dt,k){
+        ph += 2*Math.PI*p.freq*dt;
+        const A = deg(p.amp)*k, sd = Number(p.side);
+        let rx = 0, rz = 0;
+        switch (p.mode){
+          case 'osc_roll':  rz = A*Math.sin(ph); break;
+          case 'osc_pitch': rx = A*Math.sin(ph); break;
+          case 'circ':      rz = A*Math.sin(ph); rx = 0.6*A*Math.cos(ph); break;
+          case 'fix_roll':  rz = A*sd; break;
+          case 'fix_pitch': rx = A*sd; break;
+        }
+        pivot.rotation.set(rx, 0, rz);
+      }
+    };
+  }
+},
+
+/* ---------- 6. Pont de bateau ---------- */
+sea: {
+  name:'Pont de bateau', tag:'Horizon instable',
+  info:'Pont stable sous l’observateur, mer et horizon en mouvement (roulis, tangage, pilonnement). Habituation au conflit visuo-vestibulaire en environnement oscillant. Déconseillé en phase active de mal de débarquement : préférer alors le tambour en roulis + métronome.',
+  params:[
+    {key:'roll', label:'Roulis', unit:'°', min:0, max:20, step:1, value:4, levels:[2,4,6,9,13]},
+    {key:'pitch', label:'Tangage', unit:'°', min:0, max:10, step:0.5, value:1.5, levels:[1,1.5,2.5,4,6]},
+    {key:'heave', label:'Pilonnement', unit:'m', min:0, max:2, step:0.1, value:0.3, levels:[0.1,0.3,0.5,0.8,1.2]},
+    {key:'period', label:'Période de houle', unit:'s', min:4, max:16, step:0.5, value:9, levels:[12,10,8,7,6]},
+    {key:'waves', label:'État de mer', unit:'', min:0.1, max:2, step:0.1, value:0.6, levels:[0.3,0.5,0.8,1.1,1.5]},
+  ],
+  build(p){
+    const root = new THREE.Group(), pivot = new THREE.Group(); pivot.position.y = EYE; root.add(pivot);
+    const HZ = '#cfe2ec';
+    const skyTex = canvasTex(4,256,(g,w,h)=>{ const gr = g.createLinearGradient(0,0,0,h);
+      gr.addColorStop(0,'#2f6ea8'); gr.addColorStop(.42,'#a9d0e8'); gr.addColorStop(.5,HZ); gr.addColorStop(.56,'#6f93a8'); gr.addColorStop(1,'#163447');
+      g.fillStyle = gr; g.fillRect(0,0,w,h); }, {clampEdge:true});
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(450,32,24), new THREE.MeshBasicMaterial({map:skyTex, side:THREE.BackSide, fog:false, depthWrite:false}));
+    sky.renderOrder = -1; pivot.add(sky);
+    const SEG = 110, SIZE = 500;
+    const og = new THREE.PlaneGeometry(SIZE,SIZE,SEG,SEG); og.rotateX(-Math.PI/2);
+    const base = og.attributes.position.array.slice();
+    const ocean = new THREE.Mesh(og, new THREE.MeshPhongMaterial({color:0x1f5f82, specular:0x88aacc, shininess:40, flatShading:true}));
+    ocean.position.y = -EYE - 2.5; pivot.add(ocean);
+    // pont (fixe par rapport à l'observateur)
+    const deckTex = canvasTex(256,256,(g)=>{ g.fillStyle='#9c7a54'; g.fillRect(0,0,256,256); g.fillStyle='#6f5338'; for (let x=0;x<256;x+=32) g.fillRect(x,0,3,256); }, {repeat:[5/1.2, 9/1.2]});
+    const deck = new THREE.Mesh(new THREE.PlaneGeometry(5,9), new THREE.MeshLambertMaterial({map:deckTex}));
+    deck.rotation.x = -Math.PI/2; deck.position.z = -1; root.add(deck);
+    addBox(root, 5.2, 0.4, 9.2, 0xf4f4f4, 0, -0.21, -1);
+    const rail = 0xe8e8e8;
+    for (const s of [-1,1]){
+      for (let z = 3.4; z >= -5.4; z -= 0.9) addBox(root, 0.05, 1.0, 0.05, rail, s*2.45, 0.5, z);
+      addBox(root, 0.06, 0.06, 8.9, rail, s*2.45, 1.0, -1); addBox(root, 0.04, 0.04, 8.9, rail, s*2.45, 0.55, -1);
+    }
+    for (let x = -2.45; x <= 2.46; x += 0.7) addBox(root, 0.05, 1.0, 0.05, rail, x, 0.5, -5.45);
+    addBox(root, 4.95, 0.06, 0.06, rail, 0, 1.0, -5.45); addBox(root, 4.95, 0.04, 0.04, rail, 0, 0.55, -5.45);
+    addBox(root, 5, 2.6, 2, 0xffffff, 0, 1.3, 4.6);
+    root.add(new THREE.HemisphereLight(0xdff1ff, 0x204050, 1.6));
+    const sun = new THREE.DirectionalLight(0xfff4e0, 2.2); sun.position.set(30,50,-40); root.add(sun);
+    let t = 0;
+    return {
+      root, background:new THREE.Color(HZ), fog:new THREE.Fog(HZ, 40, 420),
+      update(dt,k){
+        t += dt;
+        const arr = og.attributes.position.array, A = p.waves;
+        for (let i=0;i<arr.length;i+=3){
+          const x = base[i], z = base[i+2];
+          arr[i+1] = A*(0.6*Math.sin(0.11*x + 0.8*t) + 0.35*Math.sin(0.17*z - 1.05*t + 1.3) + 0.2*Math.sin(0.29*(x+z) + 1.6*t));
+        }
+        og.attributes.position.needsUpdate = true; og.computeVertexNormals();
+        const ph = 2*Math.PI*t/p.period;
+        pivot.rotation.z = deg(p.roll)*k*Math.sin(ph);
+        pivot.rotation.x = deg(p.pitch)*k*Math.sin(0.83*ph + 1.1);
+        pivot.position.y = EYE + p.heave*k*Math.sin(1.13*ph + 0.5);
+      }
+    };
+  }
+}
+};
+
+/* =========================================================
+   État
+   ========================================================= */
+const P = {};
+for (const id in SCENES){ P[id] = {}; for (const d of SCENES[id].params) P[id][d.key] = d.value; }
+const G = {fix:'none', duration:3, delay:5, ramp:10, fade:4, metro:'0', hud:true, auto:true};
+const S = {state:'idle', k:0, elapsed:0, cd:0, marks:[], startedAt:null, reason:''};
+let current = 'drum', inst = null, cardboard = false;
+
+/* ---------- Point de fixation ---------- */
+const fix = new THREE.Group();
+{
+  const fm = new THREE.MeshBasicMaterial({color:0xff3b30, depthTest:false, depthWrite:false, side:THREE.DoubleSide});
+  fix.add(new THREE.Mesh(new THREE.RingGeometry(0.035,0.05,48), fm));
+  fix.add(new THREE.Mesh(new THREE.PlaneGeometry(0.012,0.06), fm));
+  fix.add(new THREE.Mesh(new THREE.PlaneGeometry(0.06,0.012), fm));
+  fix.children.forEach(c => c.renderOrder = 999);
+}
+function applyFix(){
+  if (fix.parent) fix.parent.remove(fix);
+  if (G.fix === 'head'){ camera.add(fix); fix.position.set(0,0,-2); }
+  else if (G.fix === 'world'){ world.add(fix); fix.position.set(0,EYE,-2); }
+}
+
+/* ---------- HUD dans le casque ---------- */
+const hudCanvas = document.createElement('canvas'); hudCanvas.width = 512; hudCanvas.height = 96;
+const hudCtx = hudCanvas.getContext('2d');
+const hudTex = new THREE.CanvasTexture(hudCanvas); hudTex.colorSpace = THREE.SRGBColorSpace;
+const hud = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42*96/512), new THREE.MeshBasicMaterial({map:hudTex, transparent:true, depthTest:false, depthWrite:false}));
+hud.position.set(0,-0.33,-1); hud.renderOrder = 1000; hud.visible = false; camera.add(hud);
+function drawHUD(){
+  const g = hudCtx; g.clearRect(0,0,512,96);
+  g.fillStyle = 'rgba(5,10,15,.62)'; g.beginPath(); g.roundRect(4,4,504,88,22); g.fill();
+  const col = {running:'#22c55e', paused:'#f59e0b', stopping:'#ef4444', countdown:'#38bdf8', idle:'#94a3b8'}[S.state];
+  g.fillStyle = col; g.beginPath(); g.arc(44,48,12,0,7); g.fill();
+  g.fillStyle = '#fff'; g.font = '600 30px system-ui,sans-serif'; g.textBaseline = 'middle';
+  g.fillText(stateLabel(), 70, 36);
+  g.fillStyle = '#cbd5e1'; g.font = '24px system-ui,sans-serif';
+  g.fillText(SCENES[current].name + '  ·  ' + timeLabel(), 70, 68);
+  hudTex.needsUpdate = true;
+}
+
+/* ---------- Métronome ---------- */
+let audioCtx = null, nextBeat = 0, beatSide = 1;
+function ensureAudio(){
+  if (!audioCtx){ try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function beep(t, pan){
+  const o = audioCtx.createOscillator(), gn = audioCtx.createGain();
+  o.frequency.value = pan < 0 ? 740 : 880;
+  gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.25, t+0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t+0.09);
+  let node = gn;
+  if (audioCtx.createStereoPanner){ const pn = audioCtx.createStereoPanner(); pn.pan.value = pan*0.85; gn.connect(pn); node = pn; }
+  o.connect(gn); node.connect(audioCtx.destination); o.start(t); o.stop(t+0.1);
+}
+function metronome(){
+  const f = Number(G.metro);
+  if (!audioCtx || !f || S.state !== 'running' || S.k < 0.5){ nextBeat = 0; return; }
+  const now = audioCtx.currentTime;
+  if (nextBeat < now) nextBeat = now + 0.05;
+  while (nextBeat < now + 0.12){ beep(nextBeat, beatSide); beatSide *= -1; nextBeat += 1/f; }
+}
+
+/* =========================================================
+   Séance
+   ========================================================= */
+function fmtTime(s){ s = Math.max(0, Math.round(s)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); }
+function stateLabel(){
+  return {idle:'Prêt', countdown:'Début dans ' + Math.ceil(S.cd) + ' s', running:'En cours', paused:'En pause', stopping:'Arrêt progressif…'}[S.state];
+}
+function timeLabel(){
+  if (S.state === 'idle') return 'Durée prévue ' + fmtTime(G.duration*60);
+  return fmtTime(S.elapsed) + ' / ' + fmtTime(G.duration*60);
+}
+function startSession(delay=0){
+  if (S.state !== 'idle') return;
+  ensureAudio();
+  S.elapsed = 0; S.marks = []; S.startedAt = new Date(); S.reason = '';
+  S.state = delay > 0 ? 'countdown' : 'running'; S.cd = delay;
+  refreshButtons();
+}
+function togglePause(){
+  if (S.state === 'idle') startSession();
+  else if (S.state === 'running') S.state = 'paused';
+  else if (S.state === 'paused' || S.state === 'countdown') S.state = 'running';
+  refreshButtons();
+}
+function stopSession(reason='Arrêt progressif'){
+  if (S.state === 'idle' || S.state === 'stopping') return;
+  if (S.state === 'countdown'){ S.state = 'idle'; refreshButtons(); return; }
+  S.reason = reason; S.state = 'stopping'; refreshButtons();
+}
+function killSession(reason='Arrêt immédiat'){
+  if (S.state === 'idle') return;
+  if (S.state === 'countdown'){ S.state = 'idle'; S.k = 0; refreshButtons(); return; }
+  S.reason = reason; S.k = 0; finish();
+}
+function mark(){
+  if (S.state !== 'running' && S.state !== 'paused') return;
+  S.marks.push(Math.round(S.elapsed)); toast('Symptôme marqué à ' + fmtTime(S.elapsed));
+}
+function finish(){
+  S.state = 'idle'; S.k = 0; refreshButtons(); openAfter();
+}
+function tickSession(dt){
+  if (S.state === 'countdown'){ S.cd -= dt; if (S.cd <= 0){ S.state = 'running'; refreshButtons(); } }
+  const target = S.state === 'running' ? 1 : 0;
+  if (S.k < target) S.k = Math.min(1, S.k + dt/Math.max(0.5, G.ramp));
+  else if (S.k > target) S.k = Math.max(0, S.k - dt/Math.max(0.5, S.state === 'paused' ? 1.5 : G.fade));
+  if (S.state === 'running'){ S.elapsed += dt; if (S.elapsed >= G.duration*60) stopSession('Durée atteinte'); }
+  if (S.state === 'stopping' && S.k <= 0) finish();
+}
+
+/* =========================================================
+   Interface
+   ========================================================= */
+function fmt(v, d){
+  const dec = d && d.step < 1 ? (String(d.step).split('.')[1] || '').length : 0;
+  return Number(v).toFixed(dec).replace('.', ',');
+}
+function paramText(id, d){
+  const v = P[id][d.key];
+  if (d.type === 'select'){ const o = d.options.find(o => o[0] === String(v)); return o ? o[1] : v; }
+  return fmt(v,d) + (d.unit ? ' ' + d.unit : '');
+}
+function summary(id){ return SCENES[id].params.map(d => d.label + ' : ' + paramText(id,d)).join(' · '); }
+function optsSummary(){
+  const fx = {none:'sans fixation', head:'fixation tête', world:'fixation scène'}[G.fix];
+  return fx + (Number(G.metro) ? ' · métronome ' + String(G.metro).replace('.',',') + ' Hz' : '');
+}
+
+function renderCards(){
+  const box = $('#cards'); box.innerHTML = '';
+  for (const id in SCENES){
+    const b = document.createElement('button');
+    b.className = 'card' + (id === current ? ' active' : '');
+    b.innerHTML = `<b>${SCENES[id].name}</b><span>${SCENES[id].tag}</span>`;
+    b.onclick = () => loadScene(id);
+    box.appendChild(b);
+  }
+}
+let activeLevel = -1;
+function renderLevels(){
+  const box = $('#levels'); box.innerHTML = '';
+  for (let i=0;i<5;i++){
+    const b = document.createElement('button'); b.textContent = i+1; if (i === activeLevel) b.className = 'on';
+    b.title = 'Niveau ' + (i+1);
+    b.onclick = () => {
+      for (const d of SCENES[current].params) if (d.levels) P[current][d.key] = d.levels[i];
+      activeLevel = i; loadScene(current, true);
+    };
+    box.appendChild(b);
+  }
+}
+function renderParams(){
+  const box = $('#params'); box.innerHTML = '';
+  for (const d of SCENES[current].params){
+    const row = document.createElement('div'); row.className = 'prm';
+    if (d.type === 'select'){
+      row.innerHTML = `<label>${d.label}</label><select>${d.options.map(([v,l]) => `<option value="${v}">${l}</option>`).join('')}</select>`;
+      const sel = row.querySelector('select'); sel.value = P[current][d.key];
+      sel.onchange = () => setParam(d, sel.value);
+    } else {
+      row.innerHTML = `<div class="prm-h"><label>${d.label}</label><output></output></div>
+        <input type="range" min="${d.min}" max="${d.max}" step="${d.step}">${d.hint ? `<small>${d.hint}</small>` : ''}`;
+      const inp = row.querySelector('input'), out = row.querySelector('output');
+      inp.value = P[current][d.key];
+      const show = () => out.textContent = fmt(P[current][d.key], d) + (d.unit ? ' ' + d.unit : '');
+      show();
+      if (d.rebuild){ inp.oninput = () => { P[current][d.key] = Number(inp.value); show(); }; inp.onchange = () => setParam(d, Number(inp.value)); }
+      else inp.oninput = () => { setParam(d, Number(inp.value)); show(); };
+    }
+    box.appendChild(row);
+  }
+}
+function setParam(d, v){
+  P[current][d.key] = v; activeLevel = -1;
+  [...$('#levels').children].forEach(b => b.classList.remove('on'));
+  if (d.rebuild) loadScene(current, true);
+  else { if (inst && inst.onParam) inst.onParam(d.key); updateWarn(); }
+}
+function updateWarn(){
+  const w = $('#warn'), p = P[current]; let msg = '';
+  if (current === 'drum'){
+    const tf = p.speed * p.stripes / 360;
+    if (tf > 3) msg = `Fréquence temporelle du motif : ${tf.toFixed(1).replace('.',',')} Hz (> 3 Hz). Prudence chez les patients photosensibles : réduire la vitesse, le nombre de bandes ou le contraste.`;
+  }
+  if (current === 'room' && p.amp > 20) msg = 'Amplitude importante : patient assis et parade recommandés.';
+  if (current === 'stars' && p.speed > 12) msg = 'Vitesse élevée : réserver aux stades avancés de la progression.';
+  w.textContent = msg; w.classList.toggle('show', !!msg);
+}
+function loadScene(id, keepLevel=false){
+  if (inst){ world.remove(inst.root); disposeTree(inst.root); }
+  if (id !== current && !keepLevel) activeLevel = -1;
+  current = id;
+  inst = SCENES[id].build(P[id]);
+  world.add(inst.root);
+  scene.background = inst.background || null;
+  scene.fog = inst.fog || null;
+  $('#sceneInfo').textContent = SCENES[id].info;
+  renderCards(); renderLevels(); renderParams(); updateWarn();
+}
+
+function refreshButtons(){
+  const s = S.state;
+  $('#btnStart').textContent = s === 'idle' ? 'Démarrer' : s === 'running' ? 'Pause' : s === 'stopping' ? 'Arrêt…' : 'Reprendre';
+  $('#btnStart').disabled = s === 'stopping';
+  $('#btnStop').disabled = s === 'idle' || s === 'stopping';
+  $('#btnKill').disabled = s === 'idle';
+  $('#btnMark').disabled = !(s === 'running' || s === 'paused');
+}
+function updateStatus(){
+  const dot = $('#stDot');
+  dot.className = 'dot ' + ({running:'run', paused:'pause', countdown:'pause', stopping:'stop'}[S.state] || '');
+  $('#stLbl').textContent = stateLabel() + ' — ' + SCENES[current].name;
+  $('#stTime').textContent = timeLabel() + (S.marks.length ? ' · ' + S.marks.length + ' marque(s)' : '');
+  $('#stBar').style.width = Math.round(S.k*100) + '%';
+}
+let toastT = 0;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+
+/* ---------- Options ---------- */
+const bindNum = (sel, key) => { const el = $(sel); el.onchange = () => { const v = parseFloat(el.value); if (!isNaN(v)) G[key] = v; else el.value = G[key]; }; };
+bindNum('#optDur','duration'); bindNum('#optDelay','delay'); bindNum('#optRamp','ramp'); bindNum('#optFade','fade');
+$('#optFix').onchange = e => { G.fix = e.target.value; applyFix(); };
+$('#optMetro').onchange = e => { G.metro = e.target.value; ensureAudio(); };
+$('#optHud').onchange = e => G.hud = e.target.checked;
+$('#optAuto').onchange = e => G.auto = e.target.checked;
+$('#evaBefore').oninput = e => $('#evaBeforeOut').textContent = e.target.value;
+$('#evaAfter').oninput = e => $('#evaAfterOut').textContent = e.target.value;
+
+$('#btnStart').onclick = togglePause;
+$('#btnStop').onclick = () => stopSession();
+$('#btnKill').onclick = () => killSession();
+$('#btnMark').onclick = mark;
+$('#btnSafetyOk').onclick = () => $('#safety').classList.remove('show');
+$('#btnPanel').onclick = togglePanel;
+function togglePanel(){ document.body.classList.toggle('panel-hidden'); setTimeout(resize, 10); setTimeout(resize, 300); }
+
+/* ---------- Journal ---------- */
+const LKEY = 'vv-immersion-journal';
+let LOG = [];
+try{ LOG = JSON.parse(localStorage.getItem(LKEY) || '[]'); }catch(e){ LOG = []; }
+function saveLog(){ try{ localStorage.setItem(LKEY, JSON.stringify(LOG)); }catch(e){} }
+let pending = null;
+function openAfter(){
+  const id = current;
+  pending = {
+    date: (S.startedAt || new Date()).toISOString(), patient: $('#patient').value.trim(),
+    scene: SCENES[id].name, params: summary(id), options: optsSummary(),
+    done: Math.round(S.elapsed), planned: G.duration, before: Number($('#evaBefore').value),
+    marks: S.marks.slice(), reason: S.reason || '—'
+  };
+  $('#afterSummary').innerHTML = `<b>${pending.scene}</b> · ${fmtTime(pending.done)} effectuées sur ${fmtTime(pending.planned*60)} · ${pending.reason}` +
+    (pending.marks.length ? `<br>Symptômes marqués à : ${pending.marks.map(fmtTime).join(', ')}` : '');
+  $('#evaAfter').value = pending.before; $('#evaAfterOut').textContent = pending.before; $('#afterNotes').value = '';
+  $('#after').classList.add('show');
+}
+$('#btnAfterSkip').onclick = () => { pending = null; $('#after').classList.remove('show'); };
+$('#btnAfterSave').onclick = () => {
+  if (pending){ pending.after = Number($('#evaAfter').value); pending.notes = $('#afterNotes').value.trim(); LOG.unshift(pending); saveLog(); renderJournal(); toast('Séance enregistrée'); }
+  pending = null; $('#after').classList.remove('show');
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function renderJournal(){
+  const box = $('#journal');
+  if (!LOG.length){ box.innerHTML = '<div class="empty">Aucune séance enregistrée.</div>'; return; }
+  box.innerHTML = `<table><thead><tr><th>Date</th><th>Scène</th><th>Durée</th><th>Sympt.</th></tr></thead><tbody>${
+    LOG.slice(0,30).map(e => {
+      const d = new Date(e.date), delta = e.after - e.before;
+      return `<tr title="${esc(e.params + ' — ' + e.options + (e.notes ? ' — ' + e.notes : ''))}">
+        <td class="num">${d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})} ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${e.patient ? '<br><span style="color:#8a98aa">' + esc(e.patient) + '</span>' : ''}</td>
+        <td>${esc(e.scene)}</td><td class="num">${fmtTime(e.done)}</td>
+        <td class="num">${e.before} → ${e.after} <span style="color:${delta>0?'#fca5a5':delta<0?'#86efac':'#8a98aa'}">(${delta>0?'+':''}${delta})</span></td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+function toCSV(){
+  const head = ['Date','Patient','Scène','Paramètres','Options','Durée effectuée (s)','Durée prévue (min)','Symptômes avant','Symptômes après','Delta','Marques (s)','Arrêt','Observations'];
+  const q = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
+  const rows = LOG.map(e => [new Date(e.date).toLocaleString('fr-FR'), e.patient, e.scene, e.params, e.options, e.done, String(e.planned).replace('.',','), e.before, e.after, e.after-e.before, e.marks.join(' '), e.reason, e.notes].map(q).join(';'));
+  return [head.map(q).join(';'), ...rows].join('\r\n');
+}
+$('#btnCSV').onclick = () => {
+  if (!LOG.length) return toast('Journal vide');
+  try{
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + toCSV()], {type:'text/csv;charset=utf-8'}));
+    a.download = 'journal-visuo-vestibulaire-' + new Date().toISOString().slice(0,10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }catch(e){ toast('Téléchargement impossible ici : utilisez « Copier »'); }
+};
+$('#btnCopy').onclick = async () => {
+  if (!LOG.length) return toast('Journal vide');
+  try{ await navigator.clipboard.writeText(toCSV()); toast('Journal copié (format CSV)'); }catch(e){ toast('Copie refusée par le navigateur'); }
+};
+$('#btnClear').onclick = () => {
+  if (!LOG.length) return;
+  const b = $('#btnClear');
+  if (b.dataset.confirm){ LOG = []; saveLog(); renderJournal(); b.textContent = 'Effacer le journal'; delete b.dataset.confirm; toast('Journal effacé'); }
+  else { b.dataset.confirm = '1'; b.textContent = 'Confirmer l’effacement'; setTimeout(() => { b.textContent = 'Effacer le journal'; delete b.dataset.confirm; }, 3000); }
+};
+
+/* =========================================================
+   Vue écran (souris / tactile)
+   ========================================================= */
+let yaw = 0, pitch = 0, drag = null, lastTap = 0;
+canvas.addEventListener('pointerdown', e => {
+  if (cardboard){
+    const now = performance.now();
+    if (now - lastTap < 320) exitCardboard();
+    lastTap = now; return;
+  }
+  drag = {x:e.clientX, y:e.clientY, yaw, pitch}; canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  yaw = drag.yaw + (e.clientX - drag.x)*0.004;
+  pitch = clamp(drag.pitch + (e.clientY - drag.y)*0.004, -1.4, 1.4);
+});
+canvas.addEventListener('pointerup', () => drag = null);
+canvas.addEventListener('pointercancel', () => drag = null);
+
+window.addEventListener('keydown', e => {
+  if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === ' '){ e.preventDefault(); togglePause(); }
+  else if (k === 's') stopSession();
+  else if (k === 'x') killSession();
+  else if (k === 'm') mark();
+  else if (k === 'h') togglePanel();
+  else if (k === 'r') recenter();
+  else if (k === 'escape'){ if (cardboard) exitCardboard(); }
+});
+function recenter(){ yaw = 0; pitch = 0; alphaOffset = devOri ? -deg(devOri.alpha || 0) : 0; toast('Vue recentrée'); }
+
+/* =========================================================
+   WebXR (casque autonome : Quest, Pico…)
+   ========================================================= */
+const btnVR = $('#btnVR'), note = $('#xrnote');
+function xrNote(t){ note.textContent = t; note.style.display = 'block'; }
+if (navigator.xr && navigator.xr.isSessionSupported){
+  navigator.xr.isSessionSupported('immersive-vr').then(ok => {
+    if (!ok){ btnVR.disabled = true; xrNote('VR immersive non disponible ici. Ouvrez ce fichier dans le navigateur du casque (Meta Quest Browser, Pico…), ou utilisez le mode téléphone.'); }
+  }).catch(() => { btnVR.disabled = true; xrNote('WebXR bloqué dans cet affichage. Ouvrez le fichier directement dans le navigateur du casque.'); });
+} else {
+  btnVR.disabled = true;
+  xrNote('WebXR indisponible dans ce navigateur. Ouvrez le fichier dans le navigateur d’un casque VR, ou utilisez le mode téléphone.');
+}
+btnVR.onclick = async () => {
+  if (renderer.xr.isPresenting){ renderer.xr.getSession().end(); return; }
+  try{
+    ensureAudio();
+    const session = await navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor']});
+    let type = 'local-floor';
+    try{ await session.requestReferenceSpace('local-floor'); }catch(e){ type = 'local'; }
+    renderer.xr.setReferenceSpaceType(type);
+    world.position.y = type === 'local' ? -EYE : 0;   // en 'local', l'origine est à la tête
+    session.addEventListener('end', onXREnd);
+    await renderer.xr.setSession(session);
+    btnVR.textContent = 'Quitter la VR';
+    if (G.auto && S.state === 'idle') startSession(G.delay);
+  }catch(e){ toast('Impossible de démarrer la VR : ' + (e.message || e)); }
+};
+function onXREnd(){
+  btnVR.textContent = 'Entrer en VR';
+  world.position.y = 0;
+  camera.position.set(0, EYE, 0); camera.quaternion.identity(); camera.rotation.order = 'YXZ';
+  if (S.state !== 'idle') killSession('Sortie de la VR');
+  resize();
+}
+for (const i of [0,1]){
+  const c = renderer.xr.getController(i);
+  c.addEventListener('selectstart', togglePause);
+  c.addEventListener('squeezestart', () => stopSession('Arrêt (manette)'));
+  scene.add(c);
+}
+let prevA = false;
+function pollXRButtons(){
+  const s = renderer.xr.getSession(); if (!s) return;
+  let a = false;
+  for (const src of s.inputSources){ const gp = src.gamepad; if (gp && gp.buttons[4] && gp.buttons[4].pressed) a = true; }
+  if (a && !prevA) mark();
+  prevA = a;
+}
+
+/* =========================================================
+   Mode téléphone (casque type Cardboard)
+   ========================================================= */
+const stereo = new THREE.StereoCamera(); stereo.aspect = 0.5; stereo.eyeSep = 0.064;
+let devOri = null, alphaOffset = 0;
+window.addEventListener('deviceorientation', e => { devOri = e; });
+const zee = new THREE.Vector3(0,0,1), eul = new THREE.Euler(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.sqrt(0.5),0,0,Math.sqrt(0.5));
+function applyDeviceOrientation(){
+  if (!devOri || devOri.alpha == null){ camera.rotation.set(pitch, yaw, 0); return; }
+  const orient = deg((screen.orientation && screen.orientation.angle) || window.orientation || 0);
+  eul.set(deg(devOri.beta), deg(devOri.alpha) + alphaOffset, -deg(devOri.gamma), 'YXZ');
+  camera.quaternion.setFromEuler(eul);
+  camera.quaternion.multiply(q1);
+  camera.quaternion.multiply(q0.setFromAxisAngle(zee, -orient));
+}
+$('#btnCard').onclick = async () => {
+  try{
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') toast('Capteurs refusés : la vue ne suivra pas la tête');
+    }
+  }catch(e){}
+  ensureAudio();
+  try{ await document.documentElement.requestFullscreen(); }catch(e){}
+  try{ await screen.orientation.lock('landscape'); }catch(e){}
+  cardboard = true; document.body.classList.add('cardboard');
+  setTimeout(() => { resize(); alphaOffset = devOri && devOri.alpha != null ? -deg(devOri.alpha) : 0; }, 400);
+  if (G.auto && S.state === 'idle') startSession(G.delay);
+};
+function exitCardboard(){
+  cardboard = false; document.body.classList.remove('cardboard');
+  try{ if (document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+  camera.quaternion.identity(); camera.rotation.order = 'YXZ';
+  if (S.state !== 'idle') stopSession('Sortie du mode téléphone');
+  setTimeout(resize, 300);
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && cardboard) exitCardboard(); });
+const vSize = new THREE.Vector2();
+function renderStereo(){
+  camera.updateMatrixWorld();
+  stereo.update(camera);
+  renderer.getSize(vSize);
+  const w = vSize.x, h = vSize.y;
+  renderer.setScissorTest(true);
+  renderer.setScissor(0,0,w/2,h); renderer.setViewport(0,0,w/2,h); renderer.render(scene, stereo.cameraL);
+  renderer.setScissor(w/2,0,w/2,h); renderer.setViewport(w/2,0,w/2,h); renderer.render(scene, stereo.cameraR);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0,0,w,h);
+}
+
+/* =========================================================
+   Boucle
+   ========================================================= */
+const clock = new THREE.Clock();
+let uiT = 0, hudT = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  tickSession(dt);
+  if (inst) inst.update(dt, S.k);
+  metronome();
+  const xr = renderer.xr.isPresenting;
+  if (xr) pollXRButtons();
+  else if (cardboard) applyDeviceOrientation();
+  else camera.rotation.set(pitch, yaw, 0);
+  hud.visible = G.hud && (xr || cardboard);
+  if (hud.visible && (hudT += dt) > 0.25){ hudT = 0; drawHUD(); }
+  if (cardboard && !xr) renderStereo(); else renderer.render(scene, camera);
+  if ((uiT += dt) > 0.2){ uiT = 0; updateStatus(); }
+});
+
+resize();
+loadScene('drum');
+applyFix();
+refreshButtons();
+renderJournal();
+updateStatus();
+</script>
+</body>
+</html>
