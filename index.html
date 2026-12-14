@@ -2875,7 +2875,9 @@ function loadScene(id, keepLevel=false){
 }
 function requestScene(id, keep=false){
   const ov = $('#loading'); ov.classList.add('show');
-  requestAnimationFrame(() => setTimeout(() => { try{ loadScene(id, keep); } finally { ov.classList.remove('show'); updateStatus(); } }, 30));
+  // En VR immersive, window.requestAnimationFrame est suspendu (c'est la session XR qui cadence l'image) : on passe par setTimeout.
+  const run = () => setTimeout(() => { try{ loadScene(id, keep); } finally { ov.classList.remove('show'); updateStatus(); } }, 30);
+  if (renderer.xr.isPresenting) run(); else requestAnimationFrame(run);
 }
 function refreshButtons(){ const s = S.state; $('#btnStart').textContent = s === 'idle' ? 'Démarrer' : s === 'running' ? 'Pause' : s === 'stopping' ? 'Arrêt…' : 'Reprendre'; $('#btnStart').disabled = s === 'stopping'; $('#btnStop').disabled = s === 'idle' || s === 'stopping'; $('#btnKill').disabled = s === 'idle'; $('#btnMark').disabled = !(s === 'running' || s === 'paused'); }
 function updateStatus(){
