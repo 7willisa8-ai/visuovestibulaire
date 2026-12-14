@@ -92,6 +92,9 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
 #loading.show{display:flex}
 #loading .spin{width:20px;height:20px;border:3px solid #2a3a4c;border-top-color:var(--acc);border-radius:50%;animation:sp 0.8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+
+.info.rc-ok{border-color:#14532d;color:#bbf7d0}
+.info.rc-bad{border-color:#7f1d1d;color:#fecaca}
 </style>
 </head>
 <body>
@@ -202,6 +205,14 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
     </div>
   </details>
 
+  <details id="rcBox">
+    <summary>Télécommande depuis l’ordinateur</summary>
+    <label class="check"><input type="checkbox" id="rcOn"> Activer le pilotage à distance (telecommande_vr.html)</label>
+    <div class="prm"><label>Salle</label><select id="rcRoom"><option value="A">A</option><option value="B">B</option><option value="C">C</option></select></div>
+    <div class="info" id="rcState">Désactivée</div>
+    <small style="display:block;color:#8a98aa;font-size:11.5px;margin-top:6px">Raccourci : ouvrir la page avec <b>?salle=A</b> à la fin de l’adresse active la télécommande directement. Transitent par Firebase : réglages et état de séance, jamais les initiales ni les observations.</small>
+  </details>
+
   <h2 class="sec">Journal des séances</h2>
   <div id="journal"></div>
   <div class="btns">
@@ -209,7 +220,7 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
     <button class="btn" id="btnCopy">Copier</button>
     <button class="btn wide" id="btnClear" style="color:#fca5a5">Effacer le journal</button>
   </div>
-  <p class="foot">Les données restent sur cet appareil (stockage local du navigateur). Aucun envoi réseau.</p>
+  <p class="foot" id="rcFoot">Les données restent sur cet appareil (stockage local du navigateur). Aucun envoi réseau.</p>
 </aside>
 
 <div id="topbar">
@@ -3052,6 +3063,146 @@ window.VV = { S, P, G, HT, SCENES, IN, camera, anchor, get inst(){ return inst; 
 let started = false;
 window.vvStart = () => { if (started) return; started = true; requestScene('reef'); };
 if (!$('#safety').classList.contains('show')) window.vvStart();
+
+/* =====================================================================
+   TÉLÉCOMMANDE (pilotage depuis l'ordinateur via Firebase)
+   Base : salles/vr-<SALLE>/  ·  cat = catalogue des scènes, hs = état du casque, cmd = commandes
+   Seuls les réglages et l'état de séance transitent (jamais les initiales ni les observations).
+   ===================================================================== */
+const RC = (() => {
+  const qs = new URLSearchParams(location.search);
+  const DB = (qs.get('fb') || 'https://visual-acuity-51f05-default-rtdb.europe-west1.firebasedatabase.app').replace(/\/+$/, '');
+  const clean = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const ls = (k, v) => { try{ if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){} return null; };
+  let on = qs.has('salle') || ls('vv-rc-on') === '1';
+  let room = clean(qs.get('salle')) || clean(ls('vv-rc-room')) || 'A';
+  const SID = Math.random().toString(36).slice(2, 10);
+  const base = () => `${DB}/salles/vr-${room}`;
+  let closer = null, pushT = 0, pushBusy = false, pushSoon = 0, lastSeq = null, netOk = null, netMsg = '', lastCmdAt = 0;
+
+  const GMAP = { fix:['#optFix','change'], fixLetters:['#optFixLetters','change',1], mask:['#optMask','change'], maskDeg:['#optMaskDeg','input'], hemi:['#optHemi','change'],
+    gain:['#optGain','input'], vol:['#optVol','input'], metro:['#optMetro','change'], duration:['#optDur','change'], delay:['#optDelay','change'],
+    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1] };
+
+  function catalog(){
+    const scenes = {};
+    for (const id in SCENES){ const s = SCENES[id];
+      scenes[id] = { name:s.name, cat:s.cat, tag:s.tag || '', info:s.info || '', interactive:!!s.interactive,
+        params:s.params.map(d => ({ key:d.key, label:d.label, type:d.type || 'range', unit:d.unit || '', min:d.min ?? null, max:d.max ?? null, step:d.step ?? null,
+          options:d.options || null, levels:d.levels || null, rebuild:!!d.rebuild, hint:d.hint || '' })) }; }
+    return { id:SID, cats:CATS, order:Object.keys(SCENES), scenes };
+  }
+  function status(){
+    let hudTxt = ''; try{ if (inst && inst.hud && S.state !== 'idle') hudTxt = String(inst.hud()); }catch(e){}
+    const g = {}; for (const k in GMAP) g[k] = G[k];
+    let after = null;
+    if (pending && $('#after').classList.contains('show')){ after = Object.assign({}, pending); delete after.patient; delete after.notes; }
+    return { t:Date.now(), id:SID, xr:renderer.xr.isPresenting, card:cardboard, state:S.state, label:stateLabel(), time:timeLabel(),
+      elapsed:Math.round(S.elapsed), k:Math.round(S.k*100)/100, head:Math.round(HT.vel), marks:S.marks.length, hud:hudTxt,
+      scene:current, level:activeLevel, p:P[current], g, warn:$('#warn').textContent, eva:Number($('#evaBefore').value),
+      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), after, ack:lastSeq || 0 };
+  }
+
+  async function put(path, data, keepalive=false){
+    const r = await fetch(base() + path + '.json', { method:'PUT', body:JSON.stringify(data), keepalive });
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'accès refusé par les règles Firebase' : 'HTTP ' + r.status);
+  }
+  async function push(){
+    if (!on || pushBusy) return; pushBusy = true;
+    try{ await put('/hs', status()); setNet(true); }catch(e){ setNet(false, e.message); }
+    pushBusy = false;
+  }
+  function soon(ms=150){ clearTimeout(pushSoon); pushSoon = setTimeout(push, ms); }
+  async function sendCatalog(){ try{ await put('/cat', catalog()); }catch(e){ setNet(false, e.message); } }
+
+  function setG(key, v){
+    const m = GMAP[key]; if (!m) return; const el = $(m[0]);
+    if (m[2]) el.checked = !!v; else el.value = String(v);
+    el.dispatchEvent(new Event(m[1]));
+  }
+  function apply(c){
+    switch (c.type){
+      case 'scene': if (SCENES[c.id] && c.id !== current) requestScene(c.id); break;
+      case 'level': if (c.scene === current){ const b = $('#levels').children[c.i]; if (b) b.click(); } break;
+      case 'param': {
+        const sid = c.scene || current, d = SCENES[sid] && SCENES[sid].params.find(x => x.key === c.key); if (!d) break;
+        let v = d.type === 'select' ? String(c.value) : Number(c.value);
+        if (d.type !== 'select'){ if (isNaN(v)) break; v = clamp(v, d.min, d.max); }
+        if (sid === current){ setParam(d, v); if (!d.rebuild) renderParams(); } else P[sid][d.key] = v;
+        break; }
+      case 'g': setG(c.key, c.value); break;
+      case 'eva': $('#evaBefore').value = c.value; $('#evaBefore').dispatchEvent(new Event('input')); break;
+      case 'toggle': togglePause(); break;
+      case 'stop': stopSession(); break;
+      case 'kill': killSession(); break;
+      case 'mark': mark(); peekUI(); break;
+      case 'recenter': recenter(); peekUI(); break;
+      case 'peek': peekUI(6); break;
+      case 'safety': if ($('#safety').classList.contains('show')) $('#btnSafetyOk').click(); break;
+      case 'afterSave': if (pending){ $('#evaAfter').value = c.after; $('#evaAfterOut').textContent = c.after; $('#afterNotes').value = ''; $('#btnAfterSave').click(); } break;
+      case 'afterSkip': if (pending) $('#btnAfterSkip').click(); break;
+      case 'hello': sendCatalog(); break;
+    }
+  }
+  function onCmd(obj){
+    const list = obj && obj.list ? (Array.isArray(obj.list) ? obj.list : Object.values(obj.list)).filter(c => c && c.s).sort((a,b) => a.s - b.s) : [];
+    // Au premier relevé, on ignore les commandes déjà présentes (anciennes séances).
+    if (lastSeq === null){ lastSeq = list.reduce((m,c) => Math.max(m, c.s), 0); return; }
+    let n = 0;
+    for (const c of list){ if (c.s <= lastSeq) continue; lastSeq = c.s; n++; try{ apply(c); }catch(e){ console.error('Télécommande :', e); } }
+    if (n){ lastCmdAt = Date.now(); soon(); }
+  }
+
+  function listen(path, cb){
+    const url = base() + path + '.json'; let es = null, poll = 0, opened = false, errors = 0;
+    const startPoll = () => { if (poll) return; let busy = false;
+      const tick = async () => { if (busy) return; busy = true;
+        try{ const r = await fetch(url, {cache:'no-store'}); if (r.ok){ setNet(true); cb(await r.json()); } else setNet(false, r.status === 401 || r.status === 403 ? 'accès refusé par les règles Firebase' : 'HTTP ' + r.status); }
+        catch(e){ setNet(false, 'réseau indisponible'); }
+        busy = false; };
+      tick(); poll = setInterval(tick, 400); };
+    if (typeof EventSource === 'undefined') startPoll();
+    else {
+      es = new EventSource(url);
+      es.onopen = () => { opened = true; errors = 0; setNet(true); };
+      const onData = e => { try{ const m = JSON.parse(e.data); if (m && m.path === '/') cb(m.data); else fetch(url, {cache:'no-store'}).then(r => r.json()).then(cb).catch(() => {}); }catch(err){} };
+      es.addEventListener('put', onData); es.addEventListener('patch', onData);
+      es.addEventListener('cancel', () => { es.close(); es = null; startPoll(); });
+      es.onerror = () => { if (!opened && ++errors >= 3){ es.close(); es = null; startPoll(); } };
+    }
+    return () => { if (es) es.close(); if (poll) clearInterval(poll); };
+  }
+
+  function setNet(ok, msg=''){ netOk = ok; netMsg = msg; ui(); }
+  function ui(){
+    const st = $('#rcState'), foot = $('#rcFoot'); if (!st) return;
+    $('#rcOn').checked = on; const sel = $('#rcRoom'); if (![...sel.options].some(o => o.value === room)) sel.add(new Option(room, room)); sel.value = room;
+    if (!on){ st.textContent = 'Désactivée'; st.className = 'info'; }
+    else if (netOk === false){ st.textContent = `Salle ${room} — liaison impossible : ${netMsg || 'réseau indisponible'}`; st.className = 'info rc-bad'; }
+    else if (netOk){ st.textContent = `Salle ${room} — connectée` + (lastCmdAt ? ' · dernière commande ' + new Date(lastCmdAt).toLocaleTimeString('fr-FR') : ' · en attente de la télécommande'); st.className = 'info rc-ok'; }
+    else { st.textContent = `Salle ${room} — connexion…`; st.className = 'info'; }
+    if (foot) foot.textContent = on ? 'Journal stocké sur cet appareil. Télécommande active : seuls les réglages et l’état de séance (sans initiales ni observations) transitent par Firebase.'
+                                    : 'Les données restent sur cet appareil (stockage local du navigateur). Aucun envoi réseau.';
+  }
+  function start(){
+    stop(true); if (!on) { ui(); return; }
+    lastSeq = null; netOk = null; ui();
+    closer = listen('/cmd', onCmd);
+    sendCatalog(); push(); pushT = setInterval(push, 1000);
+  }
+  function stop(silent){
+    if (closer){ closer(); closer = null; } clearInterval(pushT); pushT = 0;
+    if (!silent && netOk) put('/hs', {t:Date.now(), id:SID, off:true}).catch(() => {});
+  }
+  window.addEventListener('pagehide', () => { if (on) put('/hs', {t:Date.now(), id:SID, off:true}, true).catch(() => {}); });
+
+  $('#rcOn').onchange = e => { on = e.target.checked; ls('vv-rc-on', on ? '1' : '0'); if (!on) stop(); start(); };
+  $('#rcRoom').onchange = e => { stop(); room = clean(e.target.value) || 'A'; ls('vv-rc-room', room); start(); };
+  if (on) document.getElementById('rcBox').open = true;
+  start();
+  return { push, get room(){ return room; }, get on(){ return on; } };
+})();
+window.VV.RC = RC;
 
 </script>
 </body>
