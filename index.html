@@ -121,7 +121,7 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
     <div class="prm"><label>Durée (min)</label><input type="number" id="optDur" min="0.5" max="30" step="0.5" value="3"></div>
     <div class="prm"><label>Délai d’entrée VR (s)</label><input type="number" id="optDelay" min="0" max="30" step="1" value="5"></div>
   </div>
-  <label class="check"><input type="checkbox" id="optVoice" checked> Consignes dites à voix haute au démarrage</label>
+  <label class="check"><input type="checkbox" id="optVoice" checked> Consignes dites à voix haute (exercices et tests)</label>
   <label class="check"><input type="checkbox" id="optAdapt"> Progression automatique (exercices œil-main)</label>
   <div class="btns">
     <button class="btn primary" id="btnStart">Démarrer</button>
@@ -173,7 +173,7 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
       <input type="range" id="optGain" min="0.5" max="1.5" step="0.05" value="1">
       <small>1 = monde stable. Différent de 1 : la scène tourne plus (ou moins) que la tête, conflit volontaire pour l’adaptation du RVO. Stades avancés, patient assis.</small>
     </div>
-    <label class="check"><input type="checkbox" id="optHud" checked> Afficher minuteur, état et vitesse de tête dans le casque</label>
+    <label class="check"><input type="checkbox" id="optHud"> Afficher minuteur, état et vitesse de tête dans le casque</label>
     <label class="check"><input type="checkbox" id="optAuto" checked> Démarrer la séance à l’entrée en VR</label>
   </details>
 
@@ -273,7 +273,7 @@ const rand = (a,b) => a + Math.random()*(b-a);
 const pick = a => a[(Math.random()*a.length)|0];
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 
-const G = {voice:true, adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:true, auto:true, quality:'std'};
+const G = {voice:true, adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
 try{ const q = localStorage.getItem('vv-quality'); if (q) G.quality = q; }catch(e){}
 const HIGH = () => G.quality === 'high';
 
@@ -673,7 +673,7 @@ function birds(bus, rate=1){ let nb = 1; return { update(dt){ nb -= dt; if (nb >
   for (let i=0;i<n;i++){ const t = t0 + i*rand(0.08,0.16), o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.setValueAtTime(f0*rand(0.9,1.1), t); o.frequency.exponentialRampToValueAtTime(f0*rand(1.2,1.6), t+0.06); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.05,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.08); o.connect(g); g.connect(pan || bus); o.start(t); o.stop(t+0.1); } } }; }
 
 /* ---------- entrées : mains, manettes, souris ---------- */
-const IN = { eff:[0,1].map(i => ({i, active:false, kind:'none', side:i === 0 ? 'left' : 'right', tip:new THREE.Vector3(), tipW:new THREE.Vector3(), palm:new THREE.Vector3(), prev:new THREE.Vector3(), vel:new THREE.Vector3(), ro:new THREE.Vector3(), rd:new THREE.Vector3(0,0,-1), select:false, edge:false, release:false, src:null, _bt:null})),
+const IN = { eff:[0,1].map(i => ({i, active:false, kind:'none', side:i === 0 ? 'left' : 'right', tip:new THREE.Vector3(), tipW:new THREE.Vector3(), palm:new THREE.Vector3(), prev:new THREE.Vector3(), vel:new THREE.Vector3(), ro:new THREE.Vector3(), rd:new THREE.Vector3(0,0,-1), select:false, edge:false, release:false, src:null, _bt:null, ax:new THREE.Vector2(), q:new THREE.Quaternion()})),
   mouse:{has:false, down:false, edge:false, rel:false, ndc:new THREE.Vector2()}, rayLen:3 };
 const HAND = {req:'right', col:{left:0x3b82f6, right:0xf97316}};
 function allowed(e, p){ if (!e.active) return false; if (e.kind === 'mouse') return true; if (p.hand === 'alt') return e.side === HAND.req; return !p.hand || p.hand === 'both' || p.hand === e.side; }
@@ -705,7 +705,7 @@ const EXBG = {key:'bg', label:'Décor', type:'select', value:'room', rebuild:tru
 const EXBGS = {key:'bgSpeed', label:'Vitesse du décor', unit:'', min:0, max:10, step:1, value:0, hint:'0 = immobile · bandes ×6 °/s · étoiles ×1 m/s · espace ×2 °/s'};
 const HANDP = {key:'hand', label:'Main', type:'select', value:'both', options:[['both','Les deux'],['left','Gauche seulement'],['right','Droite seulement'],['alt','Alternée G / D (bleu = gauche, orange = droite)']]};
 /* ---------- décor réaliste : salle de rééducation (cabinet) ---------- */
-function cabinetRoom(root, out){
+function cabinetRoom(root, out, opts={}){
   const W = 3.6, ZB = 2.2, ZF = -9.5, H = 3.0, L = ZB - ZF, zc = (ZB + ZF)/2;
   const wallM = pbr(TX.plaster('#ebe5da'), [5,2], {rough:0.95}), accM = pbr(TX.plaster('#c7d5cd'), [3,2], {rough:0.95});
   const floorM = pbr(TX.wood(8,'#a37f58'), [5,9], {rough:0.48}), ceilM = std(0xf5f3ef, 1);
@@ -765,22 +765,24 @@ function cabinetRoom(root, out){
   const fm = new THREE.Mesh(new THREE.CircleGeometry(0.19, 48), new THREE.MeshStandardMaterial({map:face, roughness:0.4})); clock.add(fm);
   const hand = (len, w, col) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), new THREE.MeshBasicMaterial({color:col})); m.geometry.translate(0, len/2 - 0.02, 0); const g = new THREE.Group(); g.add(m); g.position.z = 0.005; clock.add(g); return g; };
   const hh = hand(0.1, 0.014, 0x1a1a1a), mh = hand(0.15, 0.009, 0x1a1a1a), sh = hand(0.16, 0.003, 0xc0392b); sh.position.z = 0.008;
+  if (!opts.noTable){
   // table du patient
   const TY = EYE - 0.56; out.tableY = TY; out.table = {y:TY, z0:-0.15, z1:-0.68, w:1.4};
   const top = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.04, 0.53, 3, 0.012), pbr(TX.wood(5,'#c8a172'), [1,1], {rough:0.45})); top.position.set(0, TY - 0.02, -0.415); shade(top,true,true); root.add(top);
   const legM = std(0x3a3f45, 0.35, 0.8);
   for (const sx of [-0.64, 0.64]) for (const sz of [-0.19, -0.64]){ const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, TY - 0.04, 12), legM); lg.position.set(sx, (TY - 0.04)/2, sz); root.add(lg); }
+  }
   out.bg.set('#d9d4cb'); out.fog = null; out.exposure = 1.0;
   const prevUpd = out.upd;
   out.upd = (dt,k) => { prevUpd(dt,k); const d = new Date(), s = d.getSeconds() + d.getMilliseconds()/1000, m = d.getMinutes() + s/60, h = (d.getHours()%12) + m/60; sh.rotation.z = -s/60*Math.PI*2; mh.rotation.z = -m/60*Math.PI*2; hh.rotation.z = -h/12*Math.PI*2; };
   out.audio = layers([{type:'brown', freq:170, gain:0.035}], bus => birds(bus, 0.25));
 }
-function exEnv(root, p){
+function exEnv(root, p, opts={}){
   const out = {bg:new THREE.Color('#2a323c'), fog:null, env:roomEnv(), exposure:1, upd:() => {}, audio:null};
   root.add(new THREE.HemisphereLight(0xeef4ff, 0x3a3f46, 0.7));
   sunLight(root, {dir:[2.5,8,3.5], intensity:1.8, extent:3, target:[0,0,-0.5]});
   const platform = () => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.45,0.06,64), pbr(TX.metal(), [3,3], {rough:0.4, metal:0.7, color:0x5a6470})); pl.position.y = -0.03; shade(pl,false,true); root.add(pl); const rl = new THREE.Mesh(new THREE.TorusGeometry(1.42,0.012,8,96), new THREE.MeshStandardMaterial({color:0x111111, emissive:0x38bdf8, emissiveIntensity:1.5})); rl.rotation.x = Math.PI/2; root.add(rl); };
-  if (p.bg === 'room'){ cabinetRoom(root, out); }
+  if (p.bg === 'room'){ cabinetRoom(root, out, opts); }
   else if (p.bg === 'studio'){
     root.add(skyDome([[0,'#1e2631'],[0.45,'#4a5766'],[0.5,'#596675'],[1,'#181e25']], 40));
     const fl = new THREE.Mesh(new THREE.CircleGeometry(10,64), pbr(TX.wood(10,'#8a6a48'), [8,8], {rough:0.42})); fl.rotation.x = -Math.PI/2; shade(fl,false,true); root.add(fl);
@@ -807,7 +809,38 @@ function exEnv(root, p){
    SCÈNES
    build(p) -> { root, head?, background, fog, env?, exposure?, update(dt,k), onParam?, audio?, onStart?, taskResult?, hud?, dispose? }
    ===================================================================== */
-const CATS = ['Flux optique','Profondeur','Environnements','Interaction','Coordination œil-main'];
+/* ---------- outils des bilans vestibulaires (VVS, AVD, posture) ---------- */
+const CAT_V = 'Vestibulaire et équilibre';
+const _hf = new THREE.Vector3(), _hu = new THREE.Vector3(), _hR = new THREE.Vector3(), _hU = new THREE.Vector3(), _UP = new THREE.Vector3(0,1,0);
+// inclinaison de la tête dans le plan frontal (degrés, + = sens horaire vu par le patient, oreille droite vers le bas)
+function headRoll(q){ _hf.set(0,0,-1).applyQuaternion(q); _hu.set(0,1,0).applyQuaternion(q); _hR.crossVectors(_hf, _UP); if (_hR.lengthSq() < 1e-6) return 0; _hR.normalize(); _hU.crossVectors(_hR, _hf).normalize(); return r2d(Math.atan2(_hu.dot(_hR), _hu.dot(_hU))); }
+// part d'une rotation autour d'un axe (décomposition « swing-twist ») ; + = horaire vu en regardant le long de l'axe
+function twistAbout(q, ax){ let p = q.x*ax.x + q.y*ax.y + q.z*ax.z, w = q.w; if (w < 0){ p = -p; w = -w; } return r2d(2*Math.atan2(p, w)); }
+const wrap90 = a => ((a + 90) % 180 + 180) % 180 - 90;
+const stdev = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s,x) => s + (x-m)*(x-m), 0)/(a.length - 1)); };
+const sgn1 = (x, d=1) => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(d).replace('.', ',');
+const fr1 = (x, d=1) => Number(x).toFixed(d).replace('.', ',');
+const sayBusy = () => performance.now() < SAYQ.until;
+function endTest(reason='Test terminé'){ if (S.state !== 'idle') killSession(reason); }
+// consigne orale (aucun panneau n'apparaît dans le casque)
+function voiceOnly(text){ consigne(text); }
+function makeLabel(w, h, {px=1024, bg='rgba(6,10,18,.82)', border='rgba(125,211,252,.35)'}={}){
+  const c = document.createElement('canvas'); c.width = px; c.height = Math.round(px*h/w); const g = c.getContext('2d');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:t, transparent:true, toneMapped:false, fog:false, depthWrite:false}));
+  return { mesh, g, c, tex:t,
+    draw(lines, {title=null, color='#f1f5f9', tcol='#7dd3fc', size=0.2, noBg=false, align='center'}={}){
+      const W = c.width, H = c.height; g.clearRect(0,0,W,H);
+      if (!noBg){ g.fillStyle = bg; rrect(g,4,4,W-8,H-8,Math.min(36,H/4)); g.fill(); g.strokeStyle = border; g.lineWidth = 3; rrect(g,4,4,W-8,H-8,Math.min(36,H/4)); g.stroke(); }
+      const L = [].concat(lines).filter(x => x != null), fs = Math.round(H*size), lh = fs*1.3, n = L.length + (title ? 1.2 : 0);
+      let y = H/2 - (n-1)*lh/2; const x = align === 'left' ? W*0.05 : W/2;
+      g.textAlign = align; g.textBaseline = 'middle';
+      if (title){ g.fillStyle = tcol; g.font = `700 ${Math.round(fs*1.05)}px system-ui,Arial`; g.fillText(title, x, y); y += lh*1.2; }
+      for (const l of L){ const [s, col] = Array.isArray(l) ? l : [l, color]; g.fillStyle = col; g.font = `500 ${fs}px system-ui,Arial`;
+        let f = fs; while (g.measureText(s).width > W*0.92 && f > 10){ f -= 2; g.font = `500 ${f}px system-ui,Arial`; } g.fillText(s, x, y); y += lh; }
+      t.needsUpdate = true; } };
+}
+const CATS = ['Flux optique','Profondeur','Environnements','Interaction','Coordination œil-main', CAT_V];
 const SCENES = {
 
 /* ====================== RÉCIF SOUS-MARIN ====================== */
@@ -3029,6 +3062,404 @@ sort: {
 },
 
 /* ====================== CIBLES À VISER ====================== */
+/* ====================== VERTICALE VISUELLE SUBJECTIVE ====================== */
+svv: {
+  cat:CAT_V, name:'Verticale visuelle subjective', tag:'VVS · barre dans le noir · cadre · disque en rotation', interactive:true,
+  info:'Bilan de la verticale visuelle subjective, sur le principe du « test du seau » : dans le noir complet (mains et manettes masquées), une barre lumineuse apparaît inclinée ; le patient la remet à la verticale avec le joystick ou en tournant la main en pinçant (comme un bouton), puis valide par un appui bref (gâchette ou pincement bref). Le thérapeute peut aussi tourner la barre et valider depuis la télécommande, sur indication du patient. Conditions : statique, cadre incliné (dépendance au champ visuel, type « rod and frame ») ou disque de points en rotation (VVS dynamique). L’écart est mesuré par rapport à la gravité, en tenant compte de l’inclinaison de la tête, contrôlée à chaque essai. Moyenne, écart-type, effet du cadre ou du disque. Repère habituel en statique : ±2 à 2,5°. Mode entraînement : la vraie verticale et l’écart s’affichent après chaque essai. Résultat affiché, jamais enregistré.',
+  params:[
+    {key:'cond', label:'Condition', type:'select', value:'static', options:[['static','Statique — noir complet'],['frame','Cadre incliné (dépendance visuelle)'],['disk','Disque de points en rotation (VVS dynamique)']]},
+    {key:'trials', label:'Nombre d’essais', unit:'', min:4, max:16, step:2, value:8},
+    {key:'start', label:'Inclinaison de départ (max)', unit:'°', min:6, max:40, step:1, value:25},
+    {key:'frameTilt', label:'Inclinaison du cadre', unit:'°', min:5, max:30, step:1, value:18},
+    {key:'diskSpeed', label:'Vitesse du disque', unit:'°/s', min:10, max:60, step:5, value:30},
+    {key:'ctrl', label:'Réglage de la barre', type:'select', value:'patient', options:[['patient','Par le patient (joystick, main)'],['therapist','Par le thérapeute (télécommande)']]},
+    {key:'feedback', label:'Usage', type:'select', value:'0', options:[['0','Bilan (aucun retour)'],['1','Entraînement (vraie verticale affichée)']]},
+  ],
+  build(p){
+    const root = new THREE.Group(), head = new THREE.Group();
+    const barG = new THREE.Group(); barG.position.set(0, 0, -1); head.add(barG);
+    barG.add(new THREE.Mesh(new THREE.PlaneGeometry(0.006, 0.3), new THREE.MeshBasicMaterial({color:0xd8453a, toneMapped:false, fog:false})));
+    const refG = new THREE.Group(); refG.position.set(0, 0, -1.01); head.add(refG); refG.visible = false;
+    refG.add(new THREE.Mesh(new THREE.PlaneGeometry(0.004, 0.44), new THREE.MeshBasicMaterial({color:0x4ade80, toneMapped:false, transparent:true, opacity:0.85})));
+    const frame = new THREE.Group(); frame.position.set(0, 0, -1.25); head.add(frame); frame.visible = false;
+    const fM = new THREE.MeshBasicMaterial({color:0xc9a43f, toneMapped:false}), FS = 0.5, FW = 0.008;
+    for (const [w,h,x,y] of [[FS+FW,FW,0,FS/2],[FS+FW,FW,0,-FS/2],[FW,FS,FS/2,0],[FW,FS,-FS/2,0]]){ const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), fM); m.position.set(x,y,0); frame.add(m); }
+    const disk = new THREE.Group(); disk.position.set(0, 0, -1.5); head.add(disk); disk.visible = false;
+    { const n = 700, pos = new Float32Array(n*3); for (let i=0;i<n;i++){ const r = 1.0*Math.sqrt(Math.random()), a = Math.random()*Math.PI*2; pos.set([Math.cos(a)*r, Math.sin(a)*r, 0], i*3); }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos,3));
+      disk.add(new THREE.Points(gg, new THREE.PointsMaterial({size:0.022, map:glowTex(), color:0x9fb4c8, transparent:true, depthWrite:false, toneMapped:false, fog:false}))); }
+    const condName = {static:'statique', frame:'cadre incliné', disk:'disque en rotation'}[p.cond];
+    const N = Math.max(2, p.trials|0), ST = makeStats();
+    const plan = [], T = {i:0, ph:'wait', t:0, ang:0, res:[]};
+    const makePlan = () => { plan.length = 0; const combos = p.cond === 'static' ? [[1,0],[-1,0]] : [[1,1],[-1,-1],[1,-1],[-1,1]];
+      while (plan.length < N){ const blk = combos.slice().sort(() => Math.random() - 0.5); for (const c of blk) if (plan.length < N) plan.push({s:c[0], c:c[1], a0:c[0]*rand(p.start*0.45, p.start)}); } };
+    makePlan();
+    let roll = 0;
+    const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _cf = new THREE.Vector3();
+    const camF = () => _cf.set(0,0,-1).applyQuaternion(HT.q).normalize();
+    const showStim = on => { barG.visible = on; frame.visible = on && p.cond === 'frame'; disk.visible = on && p.cond === 'disk'; };
+    const setBar = () => { T.ang = clamp(T.ang, -70, 70); barG.rotation.z = -deg(T.ang); };
+    const worldA = () => wrap90(T.ang + roll);
+    const startTrial = () => { const tr = plan[T.i]; T.ang = tr.a0 - roll; T.ph = 'adjust'; T.t = 0; frame.rotation.z = -deg(tr.c*p.frameTilt); disk.rotation.z = Math.random()*6.28; IN.eff.forEach(e => e._sv = null); setBar(); showStim(true); if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const validate = () => {
+      if (T.ph !== 'adjust' || T.t < 0.8) return;
+      const tr = plan[T.i], a = worldA(); T.res.push({a, s:tr.s, c:tr.c, roll}); blip(660, {dur:0.07, gain:0.1}); T.i++;
+      if (p.feedback === '1'){ T.ph = 'fb'; T.t = 0; refG.visible = true; refG.rotation.z = deg(roll); if (Math.abs(a) <= 2.5){ ST.hits++; blip(990, {to:1400, dur:0.14, gain:0.14}); } else ST.err++; }
+      else { T.ph = 'gap'; T.t = 0; showStim(false); }
+      if (window.VV && window.VV.RC) window.VV.RC.push();
+    };
+    const by = f => T.res.filter(f).map(r => r.a);
+    const dirWord = m => Math.abs(m) < 0.05 ? '' : m > 0 ? '(vers la droite, sens horaire)' : '(vers la gauche, sens antihoraire)';
+    return {
+      root, head, background:new THREE.Color(0x000000), fog:null, env:null, exposure:1,
+      hideHands:true, noHud:true, untimed:true, _dbg:() => ({T, plan, roll}),
+      onStart(){ makePlan(); Object.assign(T, {i:0, ph:'wait', t:0, ang:0, res:[]}); ST.reset(); showStim(false); refG.visible = false; },
+      hud(){ return T.i < N ? `essai ${Math.min(N, T.i + 1)}/${N}` : 'terminé'; },
+      live(){ if (S.state === 'idle') return T.res.length ? 'Test terminé' : 'Prêt'; const last = T.res.length ? ` · dernier essai ${sgn1(T.res[T.res.length-1].a)}°` : ''; if (T.ph === 'adjust') return `Essai ${T.i+1}/${N} · barre ${sgn1(worldA())}° · tête ${sgn1(roll)}°` + last; return (T.i >= N ? 'Test terminé' : `Essai ${T.i+1}/${N} — noir entre deux essais`) + last; },
+      acts(){ return {layout:'svv', list:[['l5','⟲ 5°'],['l1','⟲ 1°'],['r1','1° ⟳'],['r5','5° ⟳'],['ok','Valider la position','primary wide']]}; },
+      onAct(a){ if (a === 'ok'){ T.t = Math.max(T.t, 0.8); validate(); return; } const d = {l5:-5, l1:-1, r1:1, r5:5}[a]; if (d && T.ph === 'adjust'){ T.ang += d; setBar(); } },
+      onKey(k){ if (T.ph !== 'adjust') return false; if (k === 'q' || k === 'a'){ T.ang -= 0.5; setBar(); return true; } if (k === 'd'){ T.ang += 0.5; setBar(); return true; } if (k === 'enter'){ validate(); return true; } return false; },
+      onWheel(dy){ if (T.ph === 'adjust'){ T.ang += Math.sign(dy)*0.5; setBar(); } },
+      update(dt){
+        roll = headRoll(HT.q);
+        if (S.state !== 'running'){ showStim(false); refG.visible = false; return; }
+        T.t += dt;
+        if (T.ph === 'wait'){ showStim(false); if (!sayBusy() && T.t > 0.5){ T.ph = 'gap'; T.t = 0; } return; }
+        if (T.ph === 'gap'){ showStim(false); if (T.t > 1.2){ if (T.i >= N){ T.ph = 'done'; endTest(); return; } startTrial(); } return; }
+        if (T.ph === 'fb'){ if (T.t > 1.8){ refG.visible = false; T.ph = 'gap'; T.t = 0; showStim(false); } return; }
+        if (T.ph !== 'adjust') return;
+        showStim(true);
+        if (p.cond === 'disk') disk.rotation.z -= deg(p.diskSpeed)*plan[T.i].c*dt;
+        if (p.ctrl === 'patient') for (const e of IN.eff){ if (!e.active) continue;
+          const x = e.ax.x; if (Math.abs(x) > 0.12) T.ang += Math.sign(x)*Math.pow((Math.abs(x) - 0.12)/0.88, 2)*30*dt;
+          if (e.edge) e._sv = {t0:performance.now(), q0:e.q.clone(), a0:T.ang, ax:camF().clone(), tw:0};
+          if (e._sv && e.select){ _qa.copy(e.q).multiply(_qb.copy(e._sv.q0).invert()); const tw = twistAbout(_qa, e._sv.ax); e._sv.tw = Math.max(e._sv.tw, Math.abs(tw)); if (e._sv.tw > 1.5) T.ang = e._sv.a0 + tw*0.6; }
+          if (e._sv && e.release){ const sv = e._sv; e._sv = null; if (sv.tw < 1.5 && performance.now() - sv.t0 < 700) validate(); }
+        }
+        if (T.ph === 'adjust') setBar();
+      },
+      taskResult(){
+        if (!T.res.length) return '';
+        const A = T.res.map(r => r.a), m = mean(A), hr = mean(T.res.map(r => r.roll)), cw = by(r => r.s > 0), ccw = by(r => r.s < 0);
+        const parts = [`VVS ${condName} (${T.res.length} essai${T.res.length > 1 ? 's' : ''}) : moyenne ${sgn1(m)}° ${dirWord(m)}`, `écart-type ${fr1(stdev(A))}°`,
+          `départs inclinés à droite ${cw.length ? sgn1(mean(cw)) + '°' : '—'}, à gauche ${ccw.length ? sgn1(mean(ccw)) + '°' : '—'}`];
+        if (p.cond !== 'static'){ const a = by(r => r.c > 0), b = by(r => r.c < 0); if (a.length && b.length) parts.push(`effet ${p.cond === 'frame' ? 'du cadre' : 'du disque'} ${fr1((mean(a) - mean(b))/2)}° (${p.cond === 'frame' ? 'cadre incliné' : 'rotation'} horaire ${sgn1(mean(a))}°, antihoraire ${sgn1(mean(b))}°)`); }
+        parts.push(`inclinaison moyenne de la tête ${sgn1(hr)}°` + (Math.abs(hr) > 3 ? ' (tête non droite : interpréter avec prudence)' : ''));
+        if (p.cond === 'static') parts.push(Math.abs(m) > 2.5 ? 'en dehors du repère habituel (±2 à 2,5°)' : 'dans le repère habituel (±2 à 2,5°)');
+        return parts.join(' · ');
+      },
+      resultViz(){
+        if (!T.res.length) return null; const A = T.res.map(r => r.a), extra = [['Inclinaison moyenne de la tête', sgn1(mean(T.res.map(r => r.roll))) + '°']];
+        if (p.cond !== 'static'){ const a = by(r => r.c > 0), b = by(r => r.c < 0); if (a.length && b.length) extra.unshift([p.cond === 'frame' ? 'Effet du cadre' : 'Effet du disque', fr1((mean(a) - mean(b))/2) + '°']); }
+        return {type:'svv', title:'Verticale visuelle subjective — ' + condName, cond:condName, trials:T.res.map(r => ({a:Math.round(r.a*100)/100, s:r.s})), mean:mean(A), sd:stdev(A), norm:2.5, extra};
+      },
+    };
+  }
+},
+/* ====================== ACUITÉ VISUELLE DYNAMIQUE ====================== */
+dva: {
+  cat:CAT_V, name:'Acuité visuelle dynamique', tag:'AVD · E flashé pendant le mouvement de tête', interactive:true,
+  info:'Un carton blanc est fixé dans l’espace devant le patient. Un E apparaît très brièvement à la place du point central ; le patient indique où pointent ses branches (pavé de 4 flèches, joystick, ou à voix haute — le thérapeute répond alors depuis la télécommande). Bilan : acuité statique (tête immobile, le E n’apparaît que si la tête est stable), puis acuité dynamique (le E n’apparaît que si la tête tourne au-delà de la vitesse réglée, mesurée par le casque) ; méthode par lignes de 3 ou 5 E, de 0,1 logMAR en 0,1 logMAR. Résultat : acuités statique et dynamique, perte en lignes, vitesse réelle de la tête aux présentations. Repère clinique habituel : 1 à 2 lignes de perte chez le sujet sain, 3 lignes ou plus évoquent un déficit du RVO. Limite : la résolution du casque plafonne l’acuité mesurable vers 0,3 à 0,4 logMAR (≈ 4 à 5/10) ; seule la perte statique → dynamique est interprétable. Mode entraînement : taille fixe, retour juste/faux, progression possible.',
+  params:[
+    {key:'mode', label:'Mode', type:'select', value:'test', options:[['test','Bilan : acuité statique puis dynamique'],['train','Entraînement à la stabilisation du regard']]},
+    {key:'axis', label:'Mouvement de tête', type:'select', value:'yaw', options:[['yaw','Horizontal (faire « non »)'],['pitch','Vertical (faire « oui »)']]},
+    {key:'vmin', label:'Vitesse de tête minimale', unit:'°/s', min:40, max:250, step:10, value:120, levels:[60,90,120,150,180]},
+    {key:'flash', label:'Durée d’affichage du E', unit:'ms', min:40, max:400, step:10, value:120, levels:[250,180,140,110,80]},
+    {key:'per', label:'E par ligne (bilan)', type:'select', value:'3', options:[['3','3 — rapide'],['5','5 — type ETDRS']]},
+    {key:'size', label:'Taille du E (entraînement)', unit:'logMAR', min:0.3, max:1.3, step:0.1, value:0.8, levels:[1.1,1.0,0.9,0.8,0.7]},
+    {key:'metro', label:'Métronome', unit:'bat./s', min:0, max:4, step:0.5, value:2, hint:'2 battements par seconde = un aller-retour de tête par seconde'},
+    EXBG, EXBGS,
+  ],
+  build(p){
+    const root = new THREE.Group(), head = new THREE.Group(), E = exEnv(root, p);
+    const TY = E.tableY ?? (EYE - 0.56), D = 2.5, MINL = 0.3, MAXL = 1.3;
+    const axisTxt = p.axis === 'yaw' ? 'horizontal' : 'vertical';
+    // carton et E
+    const card = new THREE.Group(); card.position.set(0, EYE, -D); root.add(card);
+    const border = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.3, 0.01, 3, 0.03), new THREE.MeshBasicMaterial({color:0x334155, toneMapped:false})); border.position.z = -0.012; card.add(border);
+    card.add(new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.26, 0.01, 3, 0.02), new THREE.MeshBasicMaterial({color:0xffffff, toneMapped:false})));
+    const eGeo = BGU.mergeGeometries([[1,5,-2,0],[4,1,0.5,2],[4,1,0.5,0],[4,1,0.5,-2]].map(([w,h,x,y]) => { const g = new THREE.PlaneGeometry(w/5, h/5); g.translate(x/5, y/5, 0); return g; }));
+    const eM = new THREE.Mesh(eGeo, new THREE.MeshBasicMaterial({color:0x000000, toneMapped:false})); eM.position.z = 0.0062; eM.visible = false; card.add(eM);
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.005, 24), new THREE.MeshBasicMaterial({color:0x111111, toneMapped:false})); dot.position.z = 0.0062; card.add(dot);
+    const eSize = L => 2*D*Math.tan(deg(5*Math.pow(10, L)/60)/2);
+    const ROT = {right:0, up:Math.PI/2, left:Math.PI, down:-Math.PI/2}, DIRS = ['right','up','left','down'];
+    // pavé de réponse (4 flèches)
+    const pad = new THREE.Group(); pad.position.set(0, TY + 0.12, -0.38); faceEye(pad); root.add(pad);
+    const padBase = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.34, 0.02, 3, 0.03), std(0x1f2933, 0.5, 0.2)); padBase.position.z = -0.012; shade(padBase, true, false); pad.add(padBase);
+    const arrowTex = tx(cached('dvaArrow', () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#e2e8f0'; g.beginPath(); g.arc(128,128,124,0,7); g.fill(); g.fillStyle = '#0f172a'; g.beginPath(); g.moveTo(128,40); g.lineTo(206,132); g.lineTo(156,132); g.lineTo(156,214); g.lineTo(100,214); g.lineTo(100,132); g.lineTo(50,132); g.closePath(); g.fill(); return c; }), [1,1], true, true);
+    const BTN = {}; for (const [d, x, y, rz] of [['up',0,0.105,0],['down',0,-0.105,Math.PI],['left',-0.105,0,Math.PI/2],['right',0.105,0,-Math.PI/2]]){
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.058, 40), new THREE.MeshBasicMaterial({map:arrowTex, transparent:true, toneMapped:false, color:0x64748b})); m.position.set(x, y, 0.001); m.rotation.z = rz; pad.add(m); BTN[d] = {m, x, y}; }
+    pad.updateMatrix(); const padInv = pad.matrix.clone().invert();
+    // état du test
+    const per = () => Number(p.per) || 3, need = () => per() >= 5 ? 3 : 2;
+    const R = {n:0, ok:0}, ST = makeStats();
+    const T = {blk:null, ph:'wait', t:0, still:0, flashT:0, dir:'right', vels:[], fv:[], st:null, dy:null, lastDirs:[], slowT:0, peak:0};
+    const newBlock = (type, L0) => ({type, L:Math.round(L0*10)/10, n:0, ok:0, lines:{}, best:null});
+    const score = b => { if (b.best == null) return {v:MAXL + 0.1, txt:'> ' + fr1(MAXL), out:true}; const nk = (Math.round((b.best - 0.1)*10)/10).toFixed(1), below = b.lines[nk]; const v = below ? b.best - 0.1*below.ok/below.n : b.best; return {v, floor: !below && b.best <= MINL + 1e-6}; };
+    const scoreTxt = s => s.out ? 'plus faible que ' + fr1(MAXL) + ' logMAR' : `${fr1(s.v, 2)} logMAR (≈ ${fr1(Math.pow(10, -s.v)*10)}/10)` + (s.floor ? ' — plancher du casque' : '');
+    const dynamic = () => p.mode === 'train' || (T.blk && T.blk.type === 'dynamic');
+    const curL = () => p.mode === 'train' ? p.size : T.blk ? T.blk.L : 0.8;
+    const setPad = on => { for (const d in BTN) BTN[d].m.material.color.set(on ? 0xffffff : 0x64748b); };
+    const finishBlock = () => {
+      const b = T.blk, s = score(b);
+      if (b.type === 'static'){ T.st = s; const L0 = s.out ? MAXL : Math.min(MAXL, Math.ceil(s.v*10 - 1e-6)/10 + 0.2); T.blk = newBlock('dynamic', L0); T.ph = 'wait'; T.t = 0;
+        consigne(`Deuxième partie : bougez la tête en faisant ${p.axis === 'yaw' ? 'non' : 'oui'}, au rythme du métronome, en gardant les yeux sur le point. Le E apparaîtra pendant le mouvement.`, 'Partie 2 — tête en mouvement'); }
+      else { T.dy = s; T.blk = null; T.ph = 'done'; endTest(); }
+    };
+    const answer = d => {
+      if (T.ph !== 'answer') return; const ok = d === T.dir; setPad(false);
+      if (p.mode === 'train'){ R.n++; if (ok){ R.ok++; ST.hits++; } else ST.err++; border.material.color.set(ok ? 0x22c55e : 0xef4444); blip(ok ? 880 : 240, {to: ok ? 1320 : 170, dur:0.16, gain:0.18}); }
+      else { blip(520, {dur:0.05, gain:0.08}); const b = T.blk; b.n++; if (ok) b.ok++;
+        if (b.n >= per()){ const key = b.L.toFixed(1), pass = b.ok >= need(); b.lines[key] = {ok:b.ok, n:b.n, pass}; b.n = 0; b.ok = 0;
+          if (pass){ b.best = b.best == null ? b.L : Math.min(b.best, b.L); const nx = Math.round((b.L - 0.1)*10)/10; if (nx < MINL - 1e-6 || (b.lines[nx.toFixed(1)] && !b.lines[nx.toFixed(1)].pass)){ T.ph = 'gap'; T.t = 0; finishBlock(); return; } b.L = nx; }
+          else { if (b.best != null || b.L >= MAXL - 1e-6){ T.ph = 'gap'; T.t = 0; finishBlock(); return; } b.L = Math.min(MAXL, Math.round((b.L + 0.2)*10)/10); } } }
+      T.ph = 'gap'; T.t = 0; if (window.VV && window.VV.RC) window.VV.RC.push();
+    };
+    const flash = () => { let d; do { d = pick(DIRS); } while (T.lastDirs.length >= 2 && T.lastDirs.slice(-2).every(x => x === d)); T.lastDirs.push(d); if (T.lastDirs.length > 4) T.lastDirs.shift();
+      T.dir = d; eM.rotation.z = ROT[d]; eM.scale.setScalar(eSize(curL())); eM.visible = true; dot.visible = false; T.ph = 'flash'; T.flashT = 0; T.fv = []; };
+    // vitesse angulaire de la tête sur l'axe choisi
+    let pY = HT.yaw, pP = HT.pitch, vel = 0, beatT = 0, beatSide = 1;
+    const _cw = new THREE.Vector3(), _cp = new THREE.Vector3(), _cf = new THREE.Vector3(), _l = new THREE.Vector3();
+    const gazeOff = () => { card.getWorldPosition(_cw); camera.getWorldPosition(_cp); _cf.set(0,0,-1).applyQuaternion(HT.q); return r2d(_cf.angleTo(_cw.sub(_cp))); };
+    border.material.color.set(0x334155); let slowSaid = -99;
+    return {
+      root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, _dbg:() => ({T, R, vel}),
+      get untimed(){ return p.mode === 'test'; },
+      deskTip(ro, rd){ return planeHit(pad, ro, rd, 0.5); },
+      onStart(){ Object.assign(T, {blk: p.mode === 'test' ? newBlock('static', 0.8) : null, ph:'wait', t:0, still:0, vels:[], st:null, dy:null, slowT:0, peak:0}); R.n = 0; R.ok = 0; ST.reset(); eM.visible = false; dot.visible = true; setPad(false); },
+      hud(){ return p.mode === 'train' ? `✓${R.ok}/${R.n}` : T.blk ? `${T.blk.type === 'static' ? 'statique' : 'dynamique'} · ligne ${fr1(T.blk.L)}` : ''; },
+      live(){ if (S.state === 'idle') return T.dy ? 'Bilan terminé' : 'Prêt';
+        const tail = ` · tête ${Math.round(Math.abs(vel))} °/s (seuil ${p.vmin})` + (T.ph === 'answer' ? ' · en attente de la réponse' : '');
+        if (p.mode === 'train') return `Entraînement · ${R.ok}/${R.n} justes` + tail;
+        return T.blk ? `${T.blk.type === 'static' ? 'Statique' : 'Dynamique'} · ligne ${fr1(T.blk.L)} logMAR (${T.blk.n}/${per()} vus)` + tail : 'Bilan terminé'; },
+      acts(){ return {layout:'cross', hint:'Réponse du patient (direction des branches du E)', list:[['up','↑'],['left','←'],['right','→'],['down','↓']]}; },
+      onAct(a){ if (ROT[a] != null) answer(a); },
+      onKey(k){ const m = {arrowup:'up', arrowdown:'down', arrowleft:'left', arrowright:'right'}[k]; if (m && T.ph === 'answer'){ answer(m); return true; } return !!m && S.state === 'running'; },
+      update(dt, k){
+        E.upd(dt, k);
+        let dy = HT.yaw - pY; if (dy > Math.PI) dy -= 2*Math.PI; else if (dy < -Math.PI) dy += 2*Math.PI;
+        const raw = r2d((p.axis === 'yaw' ? dy : HT.pitch - pP)/Math.max(dt, 1e-3)); pY = HT.yaw; pP = HT.pitch; vel += (raw - vel)*Math.min(1, dt/0.03);
+        const av = Math.abs(vel), run = S.state === 'running';
+        if (!run){ eM.visible = false; dot.visible = true; return; }
+        T.t += dt;
+        if (border.material.color.getHex() !== 0x334155 && T.t > 0.35) border.material.color.set(0x334155);
+        // métronome
+        if (dynamic() && p.metro > 0 && T.ph !== 'wait'){ beatT -= dt; if (beatT <= 0){ beatT += 1/p.metro; blip(beatSide > 0 ? 880 : 740, {dur:0.05, gain:0.12}); beatSide *= -1; } } else beatT = 0;
+        if (dynamic() && T.ph === 'arm'){ T.peak = Math.max(T.peak*Math.exp(-dt*1.5), av); if (T.slowT > 3 && S.elapsed - slowSaid > 9 && !sayBusy()){ slowSaid = S.elapsed; voiceOnly('Un peu plus vite.'); } }
+        if (T.ph === 'wait'){ if (!sayBusy() && T.t > 0.6){ T.ph = 'arm'; T.t = 0; T.still = 0; T.slowT = 0; } return; }
+        if (T.ph === 'gap'){ eM.visible = false; dot.visible = true; if (T.t > 0.5){ T.ph = 'arm'; T.t = 0; T.still = 0; T.slowT = 0; } return; }
+        if (T.ph === 'arm'){
+          const off = gazeOff();
+          if (dynamic()){ T.slowT = av < p.vmin ? T.slowT + dt : 0; if (av >= p.vmin && off < 14) flash(); }
+          else { T.still = av < 10 && off < 5 ? T.still + dt : 0; if (T.still > 0.4) flash(); }
+          return; }
+        if (T.ph === 'flash'){ T.flashT += dt; T.fv.push(av); if (T.flashT*1000 >= p.flash){ eM.visible = false; dot.visible = true; if (dynamic()) T.vels.push(mean(T.fv)); T.ph = 'answer'; T.t = 0; setPad(true); if (window.VV && window.VV.RC) window.VV.RC.push(); } return; }
+        if (T.ph === 'answer'){
+          for (const e of IN.eff){ if (!e.active) continue;
+            const ax = e.ax, mg = Math.hypot(ax.x, ax.y);
+            if (mg > 0.75 && !e._fl){ e._fl = true; answer(Math.abs(ax.x) > Math.abs(ax.y) ? (ax.x > 0 ? 'right' : 'left') : (ax.y < 0 ? 'up' : 'down')); return; } if (mg < 0.3) e._fl = false;
+            _l.copy(e.tip).applyMatrix4(padInv);
+            const touch = e.kind === 'mouse' ? e.edge : (_l.z < 0.03 && _l.z > -0.05);
+            let hit = null; if (touch) for (const d in BTN){ if (Math.hypot(_l.x - BTN[d].x, _l.y - BTN[d].y) < 0.062){ hit = d; break; } }
+            if (hit && e.kind !== 'mouse'){ if (e._pd !== hit){ e._pd = hit; pulse(e, 0.5, 30); answer(hit); return; } } else if (e.kind !== 'mouse') e._pd = null;
+            if (hit && e.kind === 'mouse'){ answer(hit); return; }
+          }
+        }
+      },
+      taskResult(){
+        if (p.mode === 'train'){ if (!R.n) return ''; return `AVD — entraînement (${axisTxt}, E ${fr1(p.size)} logMAR, ≥ ${p.vmin} °/s, ${p.flash} ms) : ${R.ok}/${R.n} réponses justes (${Math.round(100*R.ok/R.n)} %) · vitesse moyenne de la tête aux présentations ${Math.round(mean(T.vels))} °/s`; }
+        const st = T.st || (T.blk && T.blk.type === 'static' && T.blk.best != null ? score(T.blk) : null), dy = T.dy || (T.blk && T.blk.type === 'dynamic' && T.blk.best != null ? score(T.blk) : null);
+        if (!st && !dy) return '';
+        const parts = ['Acuité statique ' + (st ? scoreTxt(st) : 'non mesurée'), 'acuité dynamique ' + (dy ? scoreTxt(dy) : 'non mesurée')];
+        if (st && dy && !st.out && !dy.out){ const l = (dy.v - st.v)*10; parts.push(`perte ${fr1(Math.max(0, l))} ligne${l >= 2 ? 's' : ''}` + (l >= 3 ? ' — évoque un déficit de stabilisation du regard' : l >= 2 ? ' — valeur limite' : ' — dans le repère habituel')); }
+        else if (st && dy && dy.out) parts.push('acuité dynamique non mesurable dans la gamme du test — perte importante');
+        if (T.vels.length) parts.push(`mouvement ${axisTxt}, vitesse moyenne de la tête aux présentations ${Math.round(mean(T.vels))} °/s, affichage ${p.flash} ms`);
+        if (st && st.floor) parts.push('acuité statique au plancher de résolution du casque : la perte peut être sous-estimée');
+        return parts.join(' · ');
+      },
+      resultViz(){
+        if (p.mode === 'train') return null;
+        const st = T.st || (T.blk && T.blk.type === 'static' && T.blk.best != null ? score(T.blk) : null), dy = T.dy || (T.blk && T.blk.type === 'dynamic' && T.blk.best != null ? score(T.blk) : null);
+        if (!st && !dy) return null;
+        return {type:'dva', title:'Acuité visuelle dynamique', st: st ? Math.min(st.v, MAXL) : null, dy: dy ? Math.min(dy.v, MAXL) : null, floor:MINL, vmean: T.vels.length ? mean(T.vels) : null, axis: axisTxt + ' (≥ ' + p.vmin + ' °/s)', flash: p.flash};
+      },
+    };
+  }
+},
+/* ====================== STABILITÉ POSTURALE ====================== */
+posture: {
+  cat:CAT_V, name:'Stabilité posturale', tag:'Bilan debout · conflit visuel · biofeedback', interactive:true,
+  info:'Patient DEBOUT, thérapeute à côté pour la parade. Le casque suit en continu le déplacement de la tête (point cervical estimé, ce qui limite l’effet des simples rotations de tête). Bilan : conditions successives de 10 à 60 s — sol ferme ou mousse, vision normale, vision supprimée (écran noir), salle qui avance et recule, salle qui tangue — avec surface de l’ellipse à 95 %, vitesse moyenne, dispersion, statokinésigramme et rapports (Romberg, mousse, dépendance visuelle). Entraînements interactifs : garder une bille au centre d’une cible par de petits ajustements posturaux (avec ou sans perturbation visuelle), ou déplacer le poids du corps vers des cibles dans 8 directions (limites de stabilité). Arrêt de sécurité automatique au-delà du seuil réglé : la salle redevient immobile et un signal retentit. Mesures affichées, jamais enregistrées. Le déplacement de la tête n’est pas un centre de pression : comparer le patient à lui-même d’une séance à l’autre.',
+  params:[
+    {key:'mode', label:'Mode', type:'select', value:'bilan', options:[['bilan','Bilan : conditions successives'],['centre','Entraînement : garder la bille au centre'],['lean','Entraînement : transferts d’appui vers des cibles']]},
+    {key:'proto', label:'Protocole du bilan', type:'select', value:'ctsib', options:[['ctsib','CTSIB modifié — sol ferme / mousse × vision normale / supprimée'],['visuel','Conflit visuel — stable, vision supprimée, salle mobile, salle qui tangue'],['sot','Complet — sol ferme puis mousse × stable / vision supprimée / salle mobile']]},
+    {key:'dur', label:'Durée par condition', unit:'s', min:10, max:60, step:5, value:30},
+    {key:'amp', label:'Déplacement de la salle (avant-arrière)', unit:'cm', min:1, max:15, step:1, value:5, levels:[2,4,6,8,11]},
+    {key:'tilt', label:'Tangage latéral de la salle', unit:'°', min:1, max:15, step:1, value:5, levels:[2,4,6,8,10]},
+    {key:'freq', label:'Fréquence du mouvement de la salle', unit:'Hz', min:0.05, max:0.5, step:0.05, value:0.2},
+    {key:'radius', label:'Distance des cibles (transferts)', unit:'cm', min:3, max:20, step:1, value:8, levels:[5,7,9,11,13]},
+    {key:'tol', label:'Taille du cercle (bille au centre)', unit:'cm', min:0.5, max:6, step:0.5, value:2.5, levels:[4,3,2.5,2,1.5]},
+    {key:'perturb', label:'Perturbation visuelle (entraînements)', type:'select', value:'0', options:[['0','Aucune'],['ap','Salle qui avance et recule'],['roll','Salle qui tangue']]},
+    {key:'safety', label:'Seuil d’arrêt de sécurité', unit:'cm', min:5, max:30, step:1, value:12},
+    {key:'bg', label:'Décor', type:'select', value:'room', rebuild:true, options:[['room','Salle de rééducation (réaliste)'],['studio','Salle neutre']]},
+  ],
+  build(p){
+    const root = new THREE.Group(), pivot = new THREE.Group(), roomG = new THREE.Group(); pivot.position.y = EYE; roomG.position.y = -EYE; pivot.add(roomG); root.add(pivot);
+    const E = exEnv(roomG, p, {noTable:true}), bg0 = E.bg.clone();
+    // écran sur pied face au patient
+    const board = new THREE.Group(); board.position.set(0, EYE - 0.05, -2.0); roomG.add(board);
+    const BW = 1.3, BH = 0.8;
+    const bez = new THREE.Mesh(new RoundedBoxGeometry(BW + 0.06, BH + 0.06, 0.05, 3, 0.02), std(0x1c1f24, 0.45, 0.3)); bez.position.z = -0.03; shade(bez, true, true); board.add(bez);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(BW, BH), new THREE.MeshBasicMaterial({color:0x05080f, toneMapped:false})); board.add(scr);
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, EYE - 0.05 - BH/2, 16), std(0x3a3f45, 0.35, 0.8)); stand.position.set(0, -(EYE - 0.05)/2 - BH/4, -0.06); board.add(stand);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.03, 32), std(0x2a2e33, 0.4, 0.6)); foot.position.set(0, -(EYE - 0.05) + 0.015, -0.06); board.add(foot);
+    // croix de fixation (bilan)
+    const cross = new THREE.Group(); cross.position.z = 0.004; board.add(cross); cross.visible = false;
+    for (const [w,h] of [[0.1,0.012],[0.012,0.1]]) cross.add(new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({color:0xef4444, toneMapped:false})));
+    // affichage de biofeedback
+    const disp = new THREE.Group(); disp.position.set(0, -0.03, 0.006); board.add(disp); const DR = 0.27;
+    const ringM = c => new THREE.MeshBasicMaterial({color:c, toneMapped:false, transparent:true, opacity:0.9});
+    for (const f of [0.33, 0.66, 1]){ const r = new THREE.Mesh(new THREE.RingGeometry(DR*f - 0.002, DR*f + 0.002, 96), ringM(0x334155)); disp.add(r); }
+    for (const [w,h] of [[2*DR,0.003],[0.003,2*DR]]) disp.add(new THREE.Mesh(new THREE.PlaneGeometry(w,h), ringM(0x334155)));
+    const tolDisk = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({color:0x22c55e, transparent:true, opacity:0.22, toneMapped:false})); tolDisk.position.z = 0.001; disp.add(tolDisk);
+    const tolRing = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), ringM(0x4ade80)); tolRing.position.z = 0.002; disp.add(tolRing);
+    const tgtM = [], tgts = []; for (let i=0;i<8;i++){ const m = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({color:0x64748b, transparent:true, opacity:0.35, toneMapped:false})); m.position.z = 0.002; disp.add(m); tgts.push(m); tgtM.push(m.material); }
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.022, 24, 16), new THREE.MeshBasicMaterial({color:0x38bdf8, toneMapped:false})); ball.position.z = 0.02; disp.add(ball);
+    const lblF = makeLabel(0.24, 0.05, {px:400, bg:'rgba(0,0,0,0)', border:'rgba(0,0,0,0)'}); lblF.draw(['AVANT'], {color:'#64748b', size:0.6, noBg:true}); lblF.mesh.position.set(0, DR + 0.035, 0.003); disp.add(lblF.mesh);
+    const lblB = makeLabel(0.24, 0.05, {px:400, bg:'rgba(0,0,0,0)', border:'rgba(0,0,0,0)'}); lblB.draw(['ARRIÈRE'], {color:'#64748b', size:0.6, noBg:true}); lblB.mesh.position.set(0, -DR - 0.035, 0.003); disp.add(lblB.mesh);
+    disp.visible = false;
+    // conditions du bilan
+    const C = { fs:['Sol ferme — vision normale', 'ferme', 'stable'], fn:['Sol ferme — vision supprimée', 'ferme', 'noir'], fa:['Sol ferme — salle mobile', 'ferme', 'ap'], fr:['Sol ferme — salle qui tangue', 'ferme', 'roll'],
+                ms:['Mousse — vision normale', 'mousse', 'stable'], mn:['Mousse — vision supprimée', 'mousse', 'noir'], ma:['Mousse — salle mobile', 'mousse', 'ap'] };
+    const PROTO = {ctsib:['fs','fn','ms','mn'], visuel:['fs','fn','fa','fr'], sot:['fs','fn','fa','ms','mn','ma']}[p.proto] || ['fs','fn','ms','mn'];
+    const instr = id => { const [, surf, vis] = C[id]; const l = [surf === 'mousse' ? 'Patient debout SUR LA MOUSSE, pieds joints' : 'Patient debout au sol, pieds joints', 'bras le long du corps, regard sur la croix'];
+      if (vis === 'noir') l.push('L’image va s’éteindre : rester immobile'); if (vis === 'ap') l.push('La salle va avancer et reculer : rester immobile'); if (vis === 'roll') l.push('La salle va tanguer : rester immobile'); return l; };
+    const cue = id => { const [, surf, vis] = C[id]; return (surf === 'mousse' ? 'Sur la mousse, pieds joints. ' : 'Pieds joints, bras le long du corps. ') + ({stable:'Regardez la croix et ne bougez plus.', noir:'L’image va s’éteindre. Ne bougez plus.', ap:'Regardez la croix. La salle va bouger, restez immobile.', roll:'Regardez la croix. La salle va tanguer, restez immobile.'})[vis]; };
+    // mesure : point cervical estimé (10 cm sous les yeux, 9 cm en arrière)
+    const _np = new THREE.Vector3(), _no = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3();
+    const ref = {p:new THREE.Vector3(), f:new THREE.Vector3(0,0,-1), r:new THREE.Vector3(1,0,0)};
+    const neck = out => { camera.getWorldPosition(out); _no.set(0, -0.10, 0.09).applyQuaternion(HT.q); return out.add(_no); };
+    const setAxes = () => { _f.set(0,0,-1).applyQuaternion(HT.q); _f.y = 0; if (_f.lengthSq() < 1e-4) _f.set(0,0,-1); ref.f.copy(_f.normalize()); ref.r.crossVectors(ref.f, _UP).normalize(); };
+    const cur = {ml:0, ap:0, fml:0, fap:0, init:false};
+    const sample = dt => { neck(_np); _d.subVectors(_np, ref.p); const ml = _d.dot(ref.r)*100, ap = _d.dot(ref.f)*100; if (!cur.init){ cur.fml = ml; cur.fap = ap; cur.init = true; } const a = Math.min(1, dt/0.06); cur.fml += (ml - cur.fml)*a; cur.fap += (ap - cur.fap)*a; cur.ml = ml; cur.ap = ap; };
+    const zero = () => { setAxes(); neck(ref.p); cur.init = false; cur.fml = cur.fap = 0; };
+    const metrics = (pts, dur) => { const n = pts.length; if (n < 10) return null; let mx = 0, my = 0; for (const s of pts){ mx += s[0]; my += s[1]; } mx /= n; my /= n;
+      let sxx = 0, syy = 0, sxy = 0, path = 0; for (let i=0;i<n;i++){ const x = pts[i][0] - mx, y = pts[i][1] - my; sxx += x*x; syy += y*y; sxy += x*y; if (i) path += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); }
+      sxx /= n - 1; syy /= n - 1; sxy /= n - 1; const det = Math.max(0, sxx*syy - sxy*sxy), tr = (sxx + syy)/2, dd = Math.sqrt(Math.max(0, tr*tr - det));
+      const step = Math.max(1, Math.ceil(n/160)), ds = []; for (let i=0;i<n;i+=step) ds.push([Math.round((pts[i][0] - mx)*10), Math.round((pts[i][1] - my)*10)]);
+      return {area:Math.PI*5.991*Math.sqrt(det), vel:path/Math.max(0.1, dur), ml:Math.sqrt(sxx), ap:Math.sqrt(syy), el:[0, 0, Math.sqrt(5.991*(tr + dd)), Math.sqrt(5.991*Math.max(0, tr - dd)), 0.5*Math.atan2(2*sxy, sxx - syy)], pts:ds}; };
+    // mouvement de la salle et vision supprimée
+    const MOT = {vis:'stable', a:0, t:0};
+    const applyVis = (vis, dt, on) => { MOT.vis = vis; const tgt = on && (vis === 'ap' || vis === 'roll') ? 1 : 0; MOT.a += (tgt - MOT.a)*Math.min(1, dt/0.8); if (tgt === 0 && MOT.a < 0.01) MOT.a = 0; MOT.t += dt;
+      const s = Math.sin(2*Math.PI*p.freq*MOT.t)*MOT.a; roomG.position.z = vis === 'ap' ? (p.amp/100)*s : roomG.position.z*0.9; pivot.rotation.z = vis === 'roll' ? deg(p.tilt)*s : pivot.rotation.z*0.9;
+      const dark = on && vis === 'noir'; pivot.visible = !dark; if (dark) E.bg.set(0x000000); else E.bg.copy(bg0); ret.hideHands = dark; };
+    const alarm = () => { [0, 0.18, 0.36].forEach(d => setTimeout(() => blip(1250, {dur:0.12, gain:0.3, type:'square'}), d*1000)); };
+    // ---------- bilan ----------
+    const B = {i:0, ph:'wait', t:0, pts:[], res:{}, order:[], stopped:0, sum:[0,0,0]};
+    const drawWait = () => { cross.visible = false; };
+    const beginCond = () => { const id = PROTO[B.i]; if (!id) return; B.ph = 'settle'; B.t = 0; B.pts = []; B.stopped = 0; B.sum = [0,0,0]; zero(); cross.visible = true; voiceOnly(cue(id)); MOT.t = 0; };
+    const endCond = () => { const id = PROTO[B.i]; const m = metrics(B.pts, B.stopped || p.dur); B.res[id] = m ? Object.assign(m, {label:C[id][0], stopped:B.stopped || 0}) : {label:C[id][0], stopped:B.stopped || 0, empty:true}; if (!B.order.includes(id)) B.order.push(id);
+      blip(660, {to:990, dur:0.2, gain:0.15}); B.i++; B.ph = 'wait'; B.t = 0; if (B.i >= PROTO.length){ B.ph = 'done'; endTest(); return; } drawWait(); voiceOnly('Condition terminée. Vous pouvez vous détendre. Prochaine condition : ' + C[PROTO[B.i]][0].toLowerCase() + '.'); if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const next = () => { if (p.mode !== 'bilan' || S.state !== 'running') return; if (B.ph === 'wait') beginCond(); };
+    // ---------- entraînements ----------
+    const TR = {ph:'calib', t:0, inT:0, tot:0, streak:0, best:0, ep:0, epIn:0, pts:[], ptT:0, seq:[], k:0, tgt:-1, hold:0, tt:0, maxR:0, los:{}, hits:0, n:0, times:[]};
+    const DIRA = [0,45,90,135,180,225,270,315], DNAME = {0:'avant', 45:'avant-droite', 90:'droite', 135:'arrière-droite', 180:'arrière', 225:'arrière-gauche', 270:'gauche', 315:'avant-gauche'};
+    const viewR = () => p.mode === 'lean' ? p.radius*1.4 : Math.max(p.tol*3, 5);
+    const toDisp = (ml, ap, out) => { const s = DR/viewR(), r = Math.hypot(ml, ap), k = r*s > DR*1.05 ? DR*1.05/(r*s) : 1; out.set(ml*s*k, ap*s*k, 0.02); return out; };
+    const layoutTrain = () => { const s = DR/viewR(); tolDisk.visible = tolRing.visible = p.mode === 'centre'; tolDisk.scale.setScalar(p.tol*s); tolRing.scale.setScalar(p.tol*s);
+      const tr = Math.max(1.2, p.radius*0.25)*s; tgts.forEach((m, i) => { m.visible = p.mode === 'lean'; const a = deg(DIRA[i]); m.position.set(Math.sin(a)*p.radius*s, Math.cos(a)*p.radius*s, 0.002); m.scale.setScalar(tr); }); };
+    const nextTarget = () => { if (!TR.seq.length) TR.seq = DIRA.map((_, i) => i).sort(() => Math.random() - 0.5); TR.tgt = TR.seq.pop(); TR.ph = 'go'; TR.hold = 0; TR.tt = 0; TR.maxR = 0; tgtM.forEach((m, i) => { m.color.set(i === TR.tgt ? 0xfacc15 : 0x64748b); m.opacity = i === TR.tgt ? 0.9 : 0.25; }); };
+    const _bp = new THREE.Vector3();
+    const ret = {
+      root, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, hideHands:false, _dbg:() => ({B, TR, cur, MOT}),
+      get untimed(){ return p.mode === 'bilan'; },
+      deskTip(ro, rd){ return planeHit(board, ro, rd, 2); },
+      onParam(key){ if (['radius','tol'].includes(key)) layoutTrain(); },
+      onStart(){
+        Object.assign(B, {i:0, ph:'wait', t:0, pts:[], res:{}, order:[], stopped:0}); Object.assign(TR, {ph:'calib', t:0, inT:0, tot:0, streak:0, best:0, ep:0, epIn:0, pts:[], ptT:0, seq:[], tgt:-1, los:{}, hits:0, n:0, times:[]});
+        disp.visible = p.mode !== 'bilan'; layoutTrain(); drawWait();
+      },
+      hud(){ if (p.mode === 'bilan') return B.i < PROTO.length ? `condition ${B.i + 1}/${PROTO.length}` : 'terminé'; return p.mode === 'centre' ? `${TR.tot ? Math.round(100*TR.inT/TR.tot) : 0} % au centre` : `${TR.hits}/${TR.n} cibles`; },
+      live(){ if (S.state === 'idle') return B.order.length || TR.tot ? 'Terminé' : 'Prêt';
+        const dist = Math.hypot(cur.fml, cur.fap);
+        if (p.mode === 'bilan'){ const id = PROTO[B.i]; if (!id) return 'Bilan terminé';
+          return `Condition ${B.i + 1}/${PROTO.length} — ${C[id][0]} · ` + ({wait:'en attente du départ', settle:'stabilisation…', rec:`mesure ${Math.floor(B.t)}/${p.dur} s`}[B.ph] || '') + ` · déplacement ${fr1(dist)} cm`; }
+        if (p.mode === 'centre') return `Bille au centre ${TR.tot ? Math.round(100*TR.inT/TR.tot) : 0} % du temps · série en cours ${fr1(TR.streak, 0)} s · déplacement ${fr1(dist)} cm`;
+        return `Cibles atteintes ${TR.hits}/${TR.n}` + (TR.tgt >= 0 && TR.ph === 'go' ? ` · cible ${DNAME[DIRA[TR.tgt]]}` : '') + ` · déplacement ${fr1(dist)} cm`; },
+      acts(){ if (p.mode === 'bilan') return {layout:'row', list:[['next','Condition suivante ▶','primary wide'],['redo','Refaire la précédente'],['skip','Passer cette condition']]}; return {layout:'row', list:[['zero','Recaler le centre','wide']]}; },
+      onAct(a){ if (a === 'next') next(); else if (a === 'zero'){ zero(); TR.ph = 'calib'; TR.t = 0; }
+        else if (a === 'redo' && p.mode === 'bilan' && B.ph === 'wait' && B.i > 0){ B.i--; const id = PROTO[B.i]; delete B.res[id]; B.order = B.order.filter(x => x !== id); drawWait(); }
+        else if (a === 'skip' && p.mode === 'bilan' && (B.ph === 'wait' || B.ph === 'settle')){ B.i++; B.ph = 'wait'; applyVis('stable', 1, false); if (B.i >= PROTO.length){ B.ph = 'done'; endTest(); } else drawWait(); } },
+      onKey(k){ if (k === 'enter'){ next(); return true; } if (k === 'c'){ this.onAct('zero'); return true; } return false; },
+      update(dt, k){
+        E.upd(dt, k); const run = S.state === 'running';
+        sample(dt);
+        if (!run){ applyVis('stable', dt, false); return; }
+        if (p.mode === 'bilan'){
+          const id = PROTO[B.i]; if (!id){ applyVis('stable', dt, false); return; }
+          const vis = C[id][2];
+          if (B.ph === 'wait'){ applyVis('stable', dt, false); for (const e of IN.eff) if (e.active && e.edge) next(); return; }
+          B.t += dt; applyVis(vis, dt, true);
+          const dist = Math.hypot(cur.ml, cur.ap);
+          if (dist > p.safety){ B.stopped = B.ph === 'rec' ? Math.max(0.1, B.t) : 0.1; applyVis('stable', 1, false); MOT.a = 0; roomG.position.z = 0; pivot.rotation.z = 0; alarm(); voiceOnly('Arrêt de sécurité.'); if (B.ph === 'settle') B.pts = []; endCond(); return; }
+          if (B.ph === 'settle'){ if (B.t > 2){ B.sum[0] += cur.fml; B.sum[1] += cur.fap; B.sum[2]++; } if (B.t >= 3){ if (B.sum[2]){ _d.copy(ref.r).multiplyScalar(B.sum[0]/B.sum[2]/100).addScaledVector(ref.f, B.sum[1]/B.sum[2]/100); ref.p.add(_d); cur.fml -= B.sum[0]/B.sum[2]; cur.fap -= B.sum[1]/B.sum[2]; } B.ph = 'rec'; B.t = 0; blip(990, {dur:0.12, gain:0.14}); } return; }
+          if (B.ph === 'rec'){ B.pts.push([cur.fml, cur.fap]); if (B.t >= p.dur) endCond(); }
+          return;
+        }
+        // entraînements
+        applyVis(p.perturb === '0' ? 'stable' : p.perturb, dt, k > 0.05); if (p.perturb !== '0') MOT.a = Math.min(MOT.a, k);
+        TR.t += dt;
+        if (TR.ph === 'calib'){ ball.visible = false; if (TR.t < 0.1) zero(); if (TR.t > 2){ zero(); TR.ph = p.mode === 'lean' ? 'back' : 'run'; TR.t = 0; blip(880, {dur:0.1, gain:0.12}); } return; }
+        ball.visible = true; ball.position.copy(toDisp(cur.fml, cur.fap, _bp));
+        const dist = Math.hypot(cur.fml, cur.fap);
+        if ((TR.ptT += dt) > 0.1){ TR.ptT = 0; TR.pts.push([cur.fml, cur.fap]); if (TR.pts.length > 1800) TR.pts.shift(); }
+        if (p.mode === 'centre'){
+          const inside = dist <= p.tol; TR.tot += dt; TR.ep += dt; if (inside){ TR.inT += dt; TR.epIn += dt; TR.streak += dt; TR.best = Math.max(TR.best, TR.streak); } else TR.streak = 0;
+          ball.material.color.set(inside ? 0x4ade80 : 0xf97316); tolDisk.material.opacity = inside ? 0.3 : 0.14;
+          if (TR.ep >= 5){ const r = TR.epIn/TR.ep; if (r >= 0.8) ST.hits++; else if (r <= 0.4) ST.miss++; TR.ep = 0; TR.epIn = 0; }
+          return;
+        }
+        // transferts d'appui
+        const tr = Math.max(1.2, p.radius*0.25);
+        if (TR.ph === 'back'){ ball.material.color.set(dist < tr ? 0x4ade80 : 0x38bdf8); TR.hold = dist < tr ? TR.hold + dt : 0; if (TR.hold > 0.5) nextTarget();return; }
+        if (TR.ph === 'go'){
+          TR.tt += dt; const a = deg(DIRA[TR.tgt]), ux = Math.sin(a), uy = Math.cos(a), proj = cur.fml*ux + cur.fap*uy; TR.maxR = Math.max(TR.maxR, proj);
+          const dT = Math.hypot(cur.fml - ux*p.radius, cur.fap - uy*p.radius), on = dT < tr; TR.hold = on ? TR.hold + dt : 0;
+          tgtM[TR.tgt].color.set(on ? 0x4ade80 : 0xfacc15); ball.material.color.set(on ? 0x4ade80 : 0x38bdf8);
+          const key = DIRA[TR.tgt], L = TR.los[key] || (TR.los[key] = {r:0, ok:false});
+          if (TR.hold >= 0.8 || TR.tt > 10){ const ok = TR.hold >= 0.8; TR.n++; L.r = Math.max(L.r, TR.maxR); if (ok){ L.ok = true; TR.hits++; TR.times.push(TR.tt); ST.hits++; blip(880, {to:1500, dur:0.16, gain:0.2}); } else { ST.miss++; blip(260, {dur:0.2, gain:0.14, type:'triangle'}); }
+            tgtM.forEach(m => { m.color.set(0x64748b); m.opacity = 0.25; }); TR.ph = 'back'; TR.hold = 0; }
+        }
+      },
+      taskResult(){
+        if (p.mode === 'bilan'){
+          if (!B.order.length) return ''; const R = B.res, parts = [];
+          for (const id of PROTO){ const r = R[id]; if (!r) continue; parts.push(r.empty ? `${r.label} : interrompue d’emblée (arrêt de sécurité)` : `${r.label} : surface ${fr1(r.area)} cm², vitesse ${fr1(r.vel)} cm/s` + (r.stopped ? ` — arrêt de sécurité à ${fr1(r.stopped, 0)} s` : '')); }
+          const q = (a, b) => R[a] && R[b] && !R[a].empty && !R[b].empty && !R[a].stopped && !R[b].stopped && R[b].area > 0 ? R[a].area/R[b].area : null;
+          const rr = [['Romberg sol ferme (vision supprimée / normale)', q('fn','fs')], ['Romberg mousse', q('mn','ms')], ['Mousse / sol ferme', q('ms','fs')], ['Salle mobile / stable', q('fa','fs')], ['Salle qui tangue / stable', q('fr','fs')]];
+          for (const [l, v] of rr) if (v != null) parts.push(`${l} : ×${fr1(v)}`);
+          return parts.join(' · ');
+        }
+        if (p.mode === 'centre'){ if (!TR.tot) return ''; const m = metrics(TR.pts, TR.pts.length*0.1);
+          return `Bille au centre (cercle ${fr1(p.tol)} cm${p.perturb !== '0' ? ', avec perturbation visuelle' : ''}) : ${Math.round(100*TR.inT/TR.tot)} % du temps dans le cercle · plus longue série ${Math.floor(TR.best)} s` + (m ? ` · surface 95 % ${fr1(m.area)} cm² · vitesse ${fr1(m.vel)} cm/s` : ''); }
+        if (!TR.n) return ''; const ex = d => TR.los[d] ? fr1(TR.los[d].r) : '—';
+        return `Transferts d’appui (cibles à ${p.radius} cm) : ${TR.hits}/${TR.n} cibles atteintes · temps moyen ${TR.times.length ? fr1(mean(TR.times)) + ' s' : '—'} · excursion max avant ${ex(0)}, arrière ${ex(180)}, gauche ${ex(270)}, droite ${ex(90)} cm`;
+      },
+      resultViz(){
+        if (p.mode === 'bilan'){ if (!B.order.length) return null; return {type:'sway', title:'Stabilité posturale — ' + ({ctsib:'CTSIB modifié', visuel:'conflit visuel', sot:'protocole complet'})[p.proto],
+          conds: PROTO.filter(id => B.res[id]).map(id => { const r = B.res[id]; return r.empty ? {label:r.label, pts:[], stopped:r.stopped} : {label:r.label, pts:r.pts, area:r.area, vel:r.vel, ml:r.ml, ap:r.ap, el:r.el, stopped:r.stopped}; })}; }
+        if (p.mode === 'centre'){ if (!TR.tot) return null; const m = metrics(TR.pts, TR.pts.length*0.1);
+          return {type:'centre', title:'Garder la bille au centre', tol:p.tol, pts:m ? m.pts.map(q => q) : [], rows:[['Temps dans le cercle', Math.round(100*TR.inT/TR.tot) + ' %', '#4ade80'], ['Plus longue série', Math.floor(TR.best) + ' s'], ...(m ? [['Surface 95 %', fr1(m.area) + ' cm²'], ['Vitesse moyenne', fr1(m.vel) + ' cm/s']] : [])]}; }
+        if (!TR.n) return null;
+        return {type:'los', title:'Transferts d’appui — limites de stabilité', target:p.radius, dirs:DIRA.filter(a => TR.los[a] && (TR.los[a].ok || TR.los[a].r > 0)).map(a => ({a, r:Math.max(0, TR.los[a].r), ok:!!TR.los[a].ok})),
+          rows:[['Cibles atteintes', `${TR.hits}/${TR.n}`, '#4ade80'], ['Temps moyen', TR.times.length ? fr1(mean(TR.times)) + ' s' : '—'], ['Avant / arrière', `${TR.los[0] ? fr1(TR.los[0].r) : '—'} / ${TR.los[180] ? fr1(TR.los[180].r) : '—'} cm`], ['Gauche / droite', `${TR.los[270] ? fr1(TR.los[270].r) : '—'} / ${TR.los[90] ? fr1(TR.los[90].r) : '—'} cm`]]};
+      },
+    };
+    const ST = makeStats();
+    layoutTrain();
+    return ret;
+  }
+},
 targets: {
   cat:'Interaction', name:'Cibles à viser', tag:'Mouvements tête-yeux actifs',
   info:'Exercice actif : orienter la tête pour placer le réticule (centre du champ) sur chaque cible et la maintenir jusqu’à remplissage du cercle. Amplitude, disposition, durée de vie et décor en mouvement réglables. Score, temps de réaction et vitesse de tête enregistrés dans le journal.',
@@ -3193,6 +3624,9 @@ const SAY = {
   trail: p => (p.mode === 'B' ? 'Touchez dans l’ordre en alternant chiffre et lettre : un, A, deux, B, trois, C, et ainsi de suite.' : 'Touchez les nombres dans l’ordre, en commençant par un.') + handSay(p),
   cancel: p => ({shape:'Touchez toutes les étoiles, et seulement les étoiles.', letter:'Touchez toutes les lettres E, et seulement elles.', oriented:'Touchez tous les T bien droits, et ignorez les T tournés.'}[p.target] || '') + ' Explorez bien tout le panneau.' + handSay(p),
   tracepath: p => 'Posez le doigt sur le rond vert, puis suivez le chemin jusqu’au drapeau, sans sortir du couloir.' + handSay(p),
+  svv: p => 'Vous allez être dans le noir complet. Une barre lumineuse va apparaître, inclinée. ' + (p.ctrl === 'patient' ? 'Tournez-la jusqu’à ce qu’elle vous paraisse parfaitement verticale, avec le joystick, ou en tournant la main tout en pinçant les doigts, comme un bouton. Quand elle est droite, validez par un appui bref sur la gâchette, ou un pincement bref. ' : 'Dites-moi de quel côté la tourner jusqu’à ce qu’elle vous paraisse parfaitement verticale, puis dites « c’est droit ». ') + 'Gardez la tête bien droite pendant tout le test.',
+  dva: p => p.mode === 'test' ? 'Regardez le point noir au centre du carton blanc. Un E va apparaître très brièvement. Indiquez dans quelle direction pointent ses branches : en haut, en bas, à gauche ou à droite, avec les flèches, le joystick, ou à voix haute. Dans la première partie, gardez la tête immobile.' : `Bougez la tête en faisant ${p.axis === 'yaw' ? 'non' : 'oui'}, au rythme du métronome, sans quitter le point des yeux. Quand un E apparaît, indiquez dans quelle direction pointent ses branches.`,
+  posture: p => ({bilan:'Restez debout, pieds joints, bras le long du corps, et regardez droit devant vous. Nous allons enchaîner plusieurs conditions. Je reste à côté de vous.', centre:'Restez debout, sans bouger les pieds. La bille suit les mouvements de votre corps : gardez-la dans le cercle vert par de petits ajustements. Tenez-vous d’abord droit et immobile quelques secondes.', lean:'Restez debout, sans décoller les pieds. Penchez doucement tout le corps pour amener la bille sur la cible jaune, tenez une seconde, puis revenez au centre. Tenez-vous d’abord droit et immobile quelques secondes.'})[p.mode],
   sort: p => ({color:'Prenez chaque objet et rangez-le dans le bac de la même couleur.', shape:'Prenez chaque objet et rangez-le dans le bac de la même forme.', switch:'Rangez chaque objet selon la règle affichée. Attention, la règle va changer en cours de route.'}[p.rule] || '') + handSay(p),
 };
 function sceneSay(id){ const f = SAY[id]; try{ return typeof f === 'function' ? f(P[id]) : (f || ''); }catch(e){ return ''; } }
@@ -3201,9 +3635,10 @@ function sceneSay(id){ const f = SAY[id]; try{ return typeof f === 'function' ? 
 let ttsVoice = null, ttsOK = false;
 function pickVoice(){ try{ const v = speechSynthesis.getVoices().filter(x => /^fr/i.test(x.lang)); ttsVoice = v.find(x => /fr[-_]FR/i.test(x.lang)) || v[0] || null; ttsOK = !!ttsVoice; }catch(e){ ttsOK = false; } }
 if ('speechSynthesis' in window){ pickVoice(); try{ speechSynthesis.onvoiceschanged = pickVoice; }catch(e){} }
-const SAYQ = {n:0, text:''};
+const SAYQ = {n:0, text:'', until:0};
 function speakText(text){ if (!G.voice || !ttsOK || !text) return; try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = ttsVoice; u.lang = ttsVoice.lang; u.rate = 0.95; speechSynthesis.speak(u); }catch(e){} }
-function consigne(text, title){ if (!text) return; SAYQ.n++; SAYQ.text = text; showNote(title || SCENES[current].name, [text], Math.max(6, text.split(' ').length*0.45)); speakText(text); if (window.VV && window.VV.RC) window.VV.RC.push(); }
+// Les consignes sont uniquement dites à voix haute (casque, ou ordinateur de la télécommande) : rien ne s'affiche devant le patient.
+function consigne(text, title){ if (!text) return; SAYQ.n++; SAYQ.text = text; SAYQ.until = G.voice ? performance.now() + (1 + text.split(/\s+/).length*0.38)*1000 : 0; speakText(text); if (window.VV && window.VV.RC) window.VV.RC.push(); }
 function sayScene(){ consigne(sceneSay(current)); }
 
 /* --- panneau d'information flottant (consigne, résultat, niveau) --- */
@@ -3227,13 +3662,14 @@ function showNote(title, lines, sec=8, accent='#7dd3fc'){
 function updateNote(dt){ const on = performance.now() < NOTE.until; NOTE.op += ((on ? 1 : 0) - NOTE.op)*Math.min(1, dt*5); infoNote.material.opacity = NOTE.op; infoNote.visible = NOTE.op > 0.02; }
 
 /* --- résultat de fin d'exercice (affiché, jamais enregistré) --- */
-const RESULT = {n:0, text:'', scene:''};
+const RESULT = {n:0, text:'', scene:'', viz:null};
 function showResult(){
   let r = ''; try{ r = inst && inst.taskResult ? inst.taskResult() : ''; }catch(e){ r = ''; }
   if (!r) return false;
-  RESULT.n++; RESULT.text = r; RESULT.scene = SCENES[current].name;
-  showNote('Résultat — ' + SCENES[current].name, r.split(' · '), 25, '#4ade80');
-  if (window.VV && window.VV.RC) window.VV.RC.push(); return true;
+  let v = null; try{ v = inst && inst.resultViz ? inst.resultViz() : null; }catch(e){ v = null; }
+  RESULT.n++; RESULT.text = r; RESULT.scene = SCENES[current].name; RESULT.viz = v;
+  // aucun panneau dans le casque : le résultat (et son graphique) part vers la télécommande
+  if (window.VV && window.VV.RC){ const RC = window.VV.RC; (v ? RC.putRes({n:RESULT.n, viz:v}) : Promise.resolve()).then(() => RC.push()); } return true;
 }
 
 /* --- mains alternées et progression automatique --- */
@@ -3252,7 +3688,6 @@ function adaptLevel(dir){
   for (const d of lv){ P[current][d.key] = d.levels[nl]; if (inst && inst.onParam) inst.onParam(d.key); }
   activeLevel = nl; renderLevels(); renderParams(); updateWarn();
   blip(dir > 0 ? 660 : 520, {to:dir > 0 ? 990 : 390, dur:0.25, gain:0.15});
-  showNote(dir > 0 ? 'Niveau ' + (nl+1) + ' ↑' : 'Niveau ' + (nl+1) + ' ↓', [dir > 0 ? 'Très bien, l’exercice devient un peu plus difficile.' : 'L’exercice devient un peu plus facile.'], 3.5, dir > 0 ? '#4ade80' : '#fbbf24');
   if (window.VV && window.VV.RC) window.VV.RC.push();
 }
 
@@ -3261,7 +3696,7 @@ function adaptLevel(dir){
    ===================================================================== */
 function fmtTime(s){ s = Math.max(0, Math.round(s)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); }
 function stateLabel(){ return {idle:'Prêt', countdown:'Début dans ' + Math.ceil(S.cd) + ' s', running:'En cours', paused:'En pause', stopping:'Arrêt progressif…'}[S.state]; }
-function timeLabel(){ return S.state === 'idle' ? 'Durée prévue ' + fmtTime(G.duration*60) : fmtTime(S.elapsed) + ' / ' + fmtTime(G.duration*60); }
+function timeLabel(){ const u = inst && inst.untimed; if (S.state === 'idle') return u ? 'Test (fin automatique)' : 'Durée prévue ' + fmtTime(G.duration*60); return u ? fmtTime(S.elapsed) : fmtTime(S.elapsed) + ' / ' + fmtTime(G.duration*60); }
 let recenterIn = 0;
 function startSession(delay=0){
   if (S.state !== 'idle') return; ensureAudio();
@@ -3275,12 +3710,12 @@ function togglePause(){
 }
 function stopSession(reason='Arrêt progressif'){ if (S.state === 'idle' || S.state === 'stopping') return; if (S.state === 'countdown'){ S.state = 'idle'; refreshButtons(); return; } S.reason = reason; S.state = 'stopping'; refreshButtons(); }
 function killSession(reason='Arrêt immédiat'){ if (S.state === 'idle') return; if (S.state === 'countdown'){ S.state = 'idle'; S.k = 0; refreshButtons(); return; } S.reason = reason; S.k = 0; finish(); }
-function finish(){ S.state = 'idle'; S.k = 0; refreshButtons(); toast(showResult() ? 'Séance terminée — résultat affiché' : 'Séance terminée'); }
+function finish(){ S.state = 'idle'; S.k = 0; refreshButtons(); toast(showResult() ? 'Séance terminée — résultat sur la télécommande' : 'Séance terminée'); }
 function tickSession(dt){
   if (S.state === 'countdown'){ S.cd -= dt; if (S.cd <= 0){ S.state = 'running'; recenterIn = 2; refreshButtons(); } }
   const target = S.state === 'running' ? 1 : 0;
   if (S.k < target) S.k = Math.min(1, S.k + dt/Math.max(0.5, G.ramp)); else if (S.k > target) S.k = Math.max(0, S.k - dt/Math.max(0.5, S.state === 'paused' ? 1.5 : G.fade));
-  if (S.state === 'running'){ S.elapsed += dt; if (S.elapsed >= G.duration*60) stopSession('Durée atteinte'); }
+  if (S.state === 'running'){ S.elapsed += dt; if (!(inst && inst.untimed) && S.elapsed >= G.duration*60) stopSession('Durée atteinte'); }
   if (S.state === 'stopping' && S.k <= 0) finish();
 }
 let yaw = 0, pitch = 0, alphaOffset = 0, devOri = null;
@@ -3390,12 +3825,14 @@ function togglePanel(){ document.body.classList.toggle('panel-hidden'); setTimeo
 let drag = null, lastTap = 0;
 const setNdc = ev => { const r = canvas.getBoundingClientRect(); IN.mouse.ndc.set(((ev.clientX - r.left)/r.width)*2 - 1, -((ev.clientY - r.top)/r.height)*2 + 1); IN.mouse.has = true; };
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => { if (inst && inst.onWheel){ e.preventDefault(); inst.onWheel(e.deltaY); } }, {passive:false});
 canvas.addEventListener('pointerdown', e => { if (cardboard){ const now = performance.now(); if (now - lastTap < 320) exitCardboard(); lastTap = now; return; } setNdc(e);
   if (inst && inst.interactive && e.button === 0){ IN.mouse.down = true; IN.mouse.edge = true; return; }
   drag = {x:e.clientX, y:e.clientY, yaw, pitch}; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => { setNdc(e); if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x)*0.004; pitch = clamp(drag.pitch + (e.clientY - drag.y)*0.004, -1.4, 1.4); });
 canvas.addEventListener('pointerup', () => { if (IN.mouse.down){ IN.mouse.down = false; IN.mouse.rel = true; } drag = null; }); canvas.addEventListener('pointercancel', () => { drag = null; IN.mouse.down = false; });
 window.addEventListener('keydown', e => { if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return; const k = e.key.toLowerCase();
+  if (k !== ' ' && inst && inst.onKey && inst.onKey(k)){ e.preventDefault(); return; }
   if (k === ' '){ e.preventDefault(); togglePause(); } else if (k === 's') stopSession(); else if (k === 'x') killSession(); else if (k === 'h') togglePanel(); else if (k === 'r') recenter(); else if (k === 'escape' && cardboard) exitCardboard(); else if (k === 'arrowleft') yaw += 0.08; else if (k === 'arrowright') yaw -= 0.08; else if (k === 'arrowup') pitch = clamp(pitch + 0.06, -1.4, 1.4); else if (k === 'arrowdown') pitch = clamp(pitch - 0.06, -1.4, 1.4); });
 
 /* ---------- WebXR ---------- */
@@ -3433,8 +3870,9 @@ function updateInput(dt){
     e.prev.copy(e.tip);
     if (xr){ e.active = false;
       if (e.src){ const c = ctrls[e.i]; c.getWorldPosition(e.ro); c.getWorldQuaternion(_iq); e.rd.set(0,0,-1).applyQuaternion(_iq);
-        if (e.src.hand){ const J = hands[e.i].joints || {}, j = J['index-finger-tip'], pm = J['middle-finger-metacarpal'] || J['wrist']; if (j && j.visible){ j.getWorldPosition(e.tip); e.active = true; if (pm && pm.visible) pm.getWorldPosition(e.palm); else e.palm.copy(e.tip); } }
-        else { e.tip.copy(e.ro).addScaledVector(e.rd, 0.02); e.active = true; grips[e.i].getWorldPosition(e.palm); } }
+        e.q.copy(_iq); e.ax.set(0, 0);
+        if (e.src.hand){ const J = hands[e.i].joints || {}, j = J['index-finger-tip'], pm = J['middle-finger-metacarpal'] || J['wrist'], wr = J['wrist']; if (j && j.visible){ j.getWorldPosition(e.tip); e.active = true; if (pm && pm.visible) pm.getWorldPosition(e.palm); else e.palm.copy(e.tip); if (wr && wr.visible) wr.getWorldQuaternion(e.q); } }
+        else { e.tip.copy(e.ro).addScaledVector(e.rd, 0.02); e.active = true; grips[e.i].getWorldPosition(e.palm); const gp = e.src.gamepad; if (gp && gp.axes && gp.axes.length >= 2){ const ax = gp.axes.length >= 4 ? 2 : 0; e.ax.set(gp.axes[ax] || 0, gp.axes[ax+1] || 0); } } }
       if (e.active){ e.tipW.copy(e.tip); world.updateWorldMatrix(true, false); _wInv.copy(world.matrixWorld).invert(); e.tip.applyMatrix4(_wInv); e.palm.applyMatrix4(_wInv); e.ro.applyMatrix4(_wInv); e.rd.transformDirection(_wInv); } }
     else if (e.i === 1 && IN.mouse.has && inst && inst.interactive){
       const m = IN.mouse; _ray.setFromCamera(m.ndc, camera); e.ro.copy(_ray.ray.origin); e.rd.copy(_ray.ray.direction);
@@ -3447,7 +3885,8 @@ function updateInput(dt){
 }
 function updateInputVisuals(){
   const xr = renderer.xr.isPresenting, inter = inst && inst.interactive;
-  IN.eff.forEach((e,i) => { lasers[i].visible = !!(xr && inter && inst.useRay && e.src && e.active); lasers[i].scale.z = IN.rayLen || 3; tips[i].visible = !!(inter && e.active && e.kind !== 'mouse'); tips[i].position.copy(e.tipW); const alt = inter && P[current].hand === 'alt'; tips[i].material.color.set(alt ? (e.side === HAND.req ? HAND.col[e.side] : 0x4b5563) : 0x7dd3fc); tips[i].scale.setScalar(alt && e.side === HAND.req ? 1.9 : 1); });
+  const hh = !!(inst && inst.hideHands); hands.forEach(h => h.visible = !hh); grips.forEach(g => g.visible = !hh);
+  IN.eff.forEach((e,i) => { lasers[i].visible = !hh && !!(xr && inter && inst.useRay && e.src && e.active); lasers[i].scale.z = IN.rayLen || 3; tips[i].visible = !hh && !!(inter && e.active && e.kind !== 'mouse'); tips[i].position.copy(e.tipW); const alt = inter && P[current].hand === 'alt'; tips[i].material.color.set(alt ? (e.side === HAND.req ? HAND.col[e.side] : 0x4b5563) : 0x7dd3fc); tips[i].scale.setScalar(alt && e.side === HAND.req ? 1.9 : 1); });
 }
 function clearEdges(){ IN.eff.forEach(e => { e.edge = false; e.release = false; }); }
 let prevA = false, prevB = false;
@@ -3500,7 +3939,7 @@ renderer.setAnimationLoop(() => {
   if (xr) pollXRButtons();
   const show = uiShown(dt);
   hudOp += ((show ? 1 : 0) - hudOp)*Math.min(1, dt*4); hud.material.opacity = hudOp;
-  hud.visible = G.hud && (xr || cardboard) && hudOp > 0.02; if (hud.visible && (hudT += dt) > 0.25){ hudT = 0; drawHUD(); }
+  hud.visible = G.hud && !(inst && inst.noHud) && (xr || cardboard) && hudOp > 0.02; if (hud.visible && (hudT += dt) > 0.25){ hudT = 0; drawHUD(); }
   if (statusEl._shown !== show){ statusEl._shown = show; statusEl.style.opacity = show ? '1' : '0'; statusEl.style.transform = show ? 'none' : 'translateY(8px)'; statusEl.style.pointerEvents = 'auto'; }
   if (cardboard && !xr) renderStereo(); else renderer.render(scene, camera);
   if ((uiT += dt) > 0.2){ uiT = 0; updateStatus(); }
@@ -3548,9 +3987,12 @@ const RC = (() => {
     return { t:Date.now(), id:SID, xr:renderer.xr.isPresenting, card:cardboard, state:S.state, label:stateLabel(), time:timeLabel(),
       elapsed:Math.round(S.elapsed), k:Math.round(S.k*100)/100, head:Math.round(HT.vel), hud:hudTxt,
       scene:current, level:activeLevel, p:P[current], g, warn:$('#warn').textContent,
-      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), ack:lastSeq || 0, say:{n:SAYQ.n, text:SAYQ.text}, tts:ttsOK, result:RESULT.n ? {n:RESULT.n, text:RESULT.text, scene:RESULT.scene} : null };
+      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), ack:lastSeq || 0, say:{n:SAYQ.n, text:SAYQ.text}, tts:ttsOK, result:RESULT.n ? {n:RESULT.n, text:RESULT.text, scene:RESULT.scene, viz:!!RESULT.viz} : null,
+      live:live(), acts:acts() };
   }
 
+  function live(){ try{ return inst && inst.live && S.state !== 'idle' ? String(inst.live()) : (inst && inst.live ? String(inst.live()) : ''); }catch(e){ return ''; } }
+  function acts(){ try{ return inst && inst.acts && S.state !== 'idle' ? inst.acts() : null; }catch(e){ return null; } }
   async function put(path, data, keepalive=false){
     const r = await fetch(base() + path + '.json', { method:'PUT', body:JSON.stringify(data), keepalive });
     if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'accès refusé par les règles Firebase' : 'HTTP ' + r.status);
@@ -3587,6 +4029,7 @@ const RC = (() => {
       case 'safety': if ($('#safety').classList.contains('show')) $('#btnSafetyOk').click(); break;
       case 'hello': sendCatalog(); break;
       case 'say': sayScene(); break;
+      case 'act': if (inst && inst.onAct) inst.onAct(String(c.a)); break;
     }
   }
   function onCmd(obj){
@@ -3644,7 +4087,8 @@ const RC = (() => {
   $('#rcRoom').onchange = e => { stop(); room = clean(e.target.value) || 'A'; ls('vv-rc-room', room); start(); };
   if (on) document.getElementById('rcBox').open = true;
   start();
-  return { push, get room(){ return room; }, get on(){ return on; } };
+  async function putRes(o){ if (!on) return; try{ await put('/res', o); }catch(e){} }
+  return { push, putRes, get room(){ return room; }, get on(){ return on; } };
 })();
 window.VV.RC = RC;
 
