@@ -467,7 +467,7 @@ function drawViz(g, v, W, H){
     L('Moyenne (' + (v.cond || '') + ')', tr.length ? num(v.mean) + '°' : '—', Math.abs(v.mean) > lim ? '#fbbf24' : '#4ade80');
     L('Écart-type', tr.length ? fr(v.sd) + '°' : '—');
     if (v.extra) for (const [a,b] of v.extra) L(a, b);
-    { let lx = x0; for (const [t, c] of [['● départ incliné à droite', '#fb923c'], ['● départ incliné à gauche', '#60a5fa'], ['▼ moyenne', '#facc15'], ['▮ repère ±' + fr(lim) + '°', '#4ade80']]){ txt(t, lx, H - 30*k, {f:F(18), c}); g.font = F(18); lx += g.measureText(t).width + 22*k; } }
+    { let lx = x0; for (const [t, c] of [['● départ à droite', '#fb923c'], ['● départ à gauche', '#60a5fa'], ['▼ moyenne', '#facc15'], ['▮ repère ±' + fr(lim) + '°', '#4ade80']]){ txt(t, lx, H - 30*k, {f:F(18), c}); g.font = F(18); lx += g.measureText(t).width + 22*k; } }
   }
 
   else if (v.type === 'dva'){
@@ -572,7 +572,20 @@ function renderResult(){
 }
 const stamp = () => { const d = new Date(), z = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}h${z(d.getMinutes())}`; };
 const slug = s => String(s || 'resultat').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
-$('#btnResPng').onclick = () => { if (!resCur) return; $('#resViz').toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${slug(resCur.scene)}_${stamp()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Image exportée'); }, 'image/png'); };
+// image exportée = graphique + détail chiffré des résultats (aucune donnée patient)
+function exportCanvas(){
+  const src = $('#resViz'), W = src.width, lines = String(resCur.text).split(' · '), pad = 34, fs = 26, lh = 38;
+  const c = document.createElement('canvas'), g = c.getContext('2d'); g.font = `500 ${fs}px system-ui,Segoe UI,Arial`;
+  const wrapped = []; for (const l of lines){ const words = l.split(' '); let line = '', first = true; for (const w of words){ const t = line ? line + ' ' + w : w; if (g.measureText(t).width > W - 2*pad - 40 && line){ wrapped.push([line, first]); first = false; line = w; } else line = t; } if (line) wrapped.push([line, first]); }
+  const textH = 70 + wrapped.length*lh + 70; c.width = W; c.height = src.height + textH; g.fillStyle = '#0b1016'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, 0, 0);
+  const y0 = src.height + 8; g.fillStyle = 'rgba(9,14,24,.94)'; g.beginPath(); g.roundRect ? g.roundRect(2, y0, W - 4, textH - 12, 26) : g.rect(2, y0, W - 4, textH - 12); g.fill(); g.strokeStyle = 'rgba(74,222,128,.55)'; g.lineWidth = 3; g.stroke();
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#4ade80'; g.font = `700 28px system-ui,Segoe UI,Arial`; g.fillText('Détail des résultats', pad, y0 + 48);
+  let y = y0 + 48 + 50; for (const [l, first] of wrapped){ if (first){ g.fillStyle = '#4ade80'; g.beginPath(); g.arc(pad + 6, y - 9, 5, 0, 7); g.fill(); } g.fillStyle = '#e2e8f0'; g.font = `500 ${fs}px system-ui,Segoe UI,Arial`; g.fillText(l, pad + 26, y); y += lh; }
+  const d = new Date(); g.fillStyle = '#64748b'; g.font = '400 18px system-ui,Segoe UI,Arial'; g.fillText((resCur.scene || '') + ' · exporté le ' + d.toLocaleDateString('fr-FR') + ' à ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}), pad, y0 + textH - 32);
+  return c;
+}
+$('#btnResPng').onclick = () => { if (!resCur) return; exportCanvas().toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${slug(resCur.scene)}_${stamp()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Image exportée'); }, 'image/png'); };
 $('#btnResTxt').onclick = async () => { if (!resCur) return; const t = (resCur.scene ? resCur.scene + '\n' : '') + String(resCur.text).split(' · ').map(x => '- ' + x).join('\n'); try{ await navigator.clipboard.writeText(t); toast('Texte copié'); }catch(e){ toast('Copie impossible dans ce navigateur'); } };
 
 /* ---------- suivi en direct et réponses du patient ---------- */
