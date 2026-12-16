@@ -117,11 +117,6 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
   <div class="warn" id="warn"></div>
 
   <h2 class="sec">Séance</h2>
-  <div class="prm"><label>Patient (initiales ou n° interne)</label><input type="text" id="patient" placeholder="ex. J.D. — pas de nom complet"></div>
-  <div class="prm">
-    <div class="prm-h"><label>Symptômes avant séance (0–10)</label><output id="evaBeforeOut">0</output></div>
-    <input type="range" id="evaBefore" min="0" max="10" step="1" value="0">
-  </div>
   <div class="row2">
     <div class="prm"><label>Durée (min)</label><input type="number" id="optDur" min="0.5" max="30" step="0.5" value="3"></div>
     <div class="prm"><label>Délai d’entrée VR (s)</label><input type="number" id="optDelay" min="0" max="30" step="1" value="5"></div>
@@ -129,12 +124,11 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
   <div class="btns">
     <button class="btn primary" id="btnStart">Démarrer</button>
     <button class="btn" id="btnStop" disabled>Arrêt progressif</button>
-    <button class="btn" id="btnMark" disabled>Marquer un symptôme</button>
-    <button class="btn danger" id="btnKill" disabled>Arrêt immédiat</button>
+    <button class="btn danger wide" id="btnKill" disabled>Arrêt immédiat</button>
   </div>
   <div class="kbd">
-    Clavier : <kbd>Espace</kbd> démarrer / pause · <kbd>S</kbd> arrêt progressif · <kbd>X</kbd> arrêt immédiat · <kbd>M</kbd> marquer · <kbd>R</kbd> recentrer · <kbd>H</kbd> panneau<br>
-    Manettes : <kbd>Gâchette</kbd> pause / reprise · <kbd>Grip</kbd> arrêt progressif · <kbd>A</kbd>/<kbd>X</kbd> marquer · <kbd>B</kbd>/<kbd>Y</kbd> recentrer<br>
+    Clavier : <kbd>Espace</kbd> démarrer / pause · <kbd>S</kbd> arrêt progressif · <kbd>X</kbd> arrêt immédiat · <kbd>R</kbd> recentrer · <kbd>H</kbd> panneau<br>
+    Manettes : <kbd>Gâchette</kbd> pause / reprise · <kbd>Grip</kbd> arrêt progressif · <kbd>A</kbd>/<kbd>X</kbd> afficher l’état · <kbd>B</kbd>/<kbd>Y</kbd> recentrer<br>
     Téléphone : double-tap pour quitter le mode casque<br>
     Coordination œil-main : <kbd>Gâchette</kbd> ou pincement = action · <kbd>Grip</kbd> = pause · sur ordinateur : clic gauche = action, clic droit glissé ou flèches = regarder
   </div>
@@ -210,17 +204,10 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
     <label class="check"><input type="checkbox" id="rcOn"> Activer le pilotage à distance (telecommande_vr.html)</label>
     <div class="prm"><label>Salle</label><select id="rcRoom"><option value="A">A</option><option value="B">B</option><option value="C">C</option></select></div>
     <div class="info" id="rcState">Désactivée</div>
-    <small style="display:block;color:#8a98aa;font-size:11.5px;margin-top:6px">Raccourci : ouvrir la page avec <b>?salle=A</b> à la fin de l’adresse active la télécommande directement. Transitent par Firebase : réglages et état de séance, jamais les initiales ni les observations.</small>
+    <small style="display:block;color:#8a98aa;font-size:11.5px;margin-top:6px">Raccourci : ouvrir la page avec <b>?salle=A</b> à la fin de l’adresse active la télécommande directement. Seuls les réglages et l’état de séance transitent par Firebase.</small>
   </details>
 
-  <h2 class="sec">Journal des séances</h2>
-  <div id="journal"></div>
-  <div class="btns">
-    <button class="btn" id="btnCSV">Exporter CSV</button>
-    <button class="btn" id="btnCopy">Copier</button>
-    <button class="btn wide" id="btnClear" style="color:#fca5a5">Effacer le journal</button>
-  </div>
-  <p class="foot" id="rcFoot">Les données restent sur cet appareil (stockage local du navigateur). Aucun envoi réseau.</p>
+  <p class="foot" id="rcFoot">Aucune donnée patient n’est saisie ni enregistrée.</p>
 </aside>
 
 <div id="topbar">
@@ -248,22 +235,6 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
       <li>Les motifs contrastés en mouvement peuvent atteindre des fréquences temporelles élevées : une alerte s’affiche au-delà de 3 Hz.</li>
     </ul>
     <div class="btns"><button class="btn primary wide" id="btnSafetyOk">J’ai compris</button></div>
-  </div>
-</div>
-
-<div class="modal" id="after">
-  <div class="dialog">
-    <h3>Fin de séance</h3>
-    <p id="afterSummary"></p>
-    <div class="prm">
-      <div class="prm-h"><label>Symptômes après séance (0–10)</label><output id="evaAfterOut">0</output></div>
-      <input type="range" id="evaAfter" min="0" max="10" step="1" value="0">
-    </div>
-    <div class="prm"><label>Observations</label><textarea id="afterNotes" rows="3" placeholder="Nausées, instabilité, stratégie de regard, tolérance…"></textarea></div>
-    <div class="btns">
-      <button class="btn" id="btnAfterSkip">Ne pas enregistrer</button>
-      <button class="btn primary" id="btnAfterSave">Enregistrer</button>
-    </div>
   </div>
 </div>
 
@@ -2801,8 +2772,7 @@ function togglePause(){
 }
 function stopSession(reason='Arrêt progressif'){ if (S.state === 'idle' || S.state === 'stopping') return; if (S.state === 'countdown'){ S.state = 'idle'; refreshButtons(); return; } S.reason = reason; S.state = 'stopping'; refreshButtons(); }
 function killSession(reason='Arrêt immédiat'){ if (S.state === 'idle') return; if (S.state === 'countdown'){ S.state = 'idle'; S.k = 0; refreshButtons(); return; } S.reason = reason; S.k = 0; finish(); }
-function mark(){ if (S.state !== 'running' && S.state !== 'paused') return; S.marks.push(Math.round(S.elapsed)); toast('Symptôme marqué à ' + fmtTime(S.elapsed)); blip(520, {dur:0.12, gain:0.12}); }
-function finish(){ S.state = 'idle'; S.k = 0; refreshButtons(); openAfter(); }
+function finish(){ S.state = 'idle'; S.k = 0; refreshButtons(); toast('Séance terminée'); }
 function tickSession(dt){
   if (S.state === 'countdown'){ S.cd -= dt; if (S.cd <= 0){ S.state = 'running'; recenterIn = 2; refreshButtons(); } }
   const target = S.state === 'running' ? 1 : 0;
@@ -2879,11 +2849,11 @@ function requestScene(id, keep=false){
   const run = () => setTimeout(() => { try{ loadScene(id, keep); } finally { ov.classList.remove('show'); updateStatus(); } }, 30);
   if (renderer.xr.isPresenting) run(); else requestAnimationFrame(run);
 }
-function refreshButtons(){ const s = S.state; $('#btnStart').textContent = s === 'idle' ? 'Démarrer' : s === 'running' ? 'Pause' : s === 'stopping' ? 'Arrêt…' : 'Reprendre'; $('#btnStart').disabled = s === 'stopping'; $('#btnStop').disabled = s === 'idle' || s === 'stopping'; $('#btnKill').disabled = s === 'idle'; $('#btnMark').disabled = !(s === 'running' || s === 'paused'); }
+function refreshButtons(){ const s = S.state; $('#btnStart').textContent = s === 'idle' ? 'Démarrer' : s === 'running' ? 'Pause' : s === 'stopping' ? 'Arrêt…' : 'Reprendre'; $('#btnStart').disabled = s === 'stopping'; $('#btnStop').disabled = s === 'idle' || s === 'stopping'; $('#btnKill').disabled = s === 'idle'; }
 function updateStatus(){
   $('#stDot').className = 'dot ' + ({running:'run', paused:'pause', countdown:'pause', stopping:'stop'}[S.state] || '');
   $('#stLbl').textContent = stateLabel() + ' — ' + SCENES[current].name;
-  $('#stTime').textContent = timeLabel() + ' · tête ' + Math.round(HT.vel) + '°/s' + (S.marks.length ? ' · ' + S.marks.length + ' marque(s)' : '') + (inst && inst.hud && S.state !== 'idle' ? ' · ' + inst.hud() : '');
+  $('#stTime').textContent = timeLabel() + ' · tête ' + Math.round(HT.vel) + '°/s' + (inst && inst.hud && S.state !== 'idle' ? ' · ' + inst.hud() : '');
   $('#stBar').style.width = Math.round(S.k*100) + '%';
 }
 let toastT = 0;
@@ -2902,39 +2872,11 @@ $('#optHud').onchange = e => G.hud = e.target.checked;
 $('#optAuto').onchange = e => G.auto = e.target.checked;
 $('#optQuality').value = G.quality;
 $('#optQuality').onchange = e => { G.quality = e.target.value; try{ localStorage.setItem('vv-quality', G.quality); }catch(err){} applyQuality(); resize(); requestScene(current, true); toast(HIGH() ? 'Qualité élevée : ombres activées' : 'Qualité standard'); };
-$('#evaBefore').oninput = e => $('#evaBeforeOut').textContent = e.target.value;
-$('#evaAfter').oninput = e => $('#evaAfterOut').textContent = e.target.value;
-$('#btnStart').onclick = togglePause; $('#btnStop').onclick = () => stopSession(); $('#btnKill').onclick = () => killSession(); $('#btnMark').onclick = mark;
+$('#btnStart').onclick = togglePause; $('#btnStop').onclick = () => stopSession(); $('#btnKill').onclick = () => killSession();
 $('#btnSafetyOk').addEventListener('click', () => { ensureAudio(); window.vvStart && window.vvStart(); });
 $('#btnPanel').onclick = togglePanel;
 function togglePanel(){ document.body.classList.toggle('panel-hidden'); setTimeout(resize, 10); setTimeout(resize, 300); }
 
-const LKEY = 'vv-immersion-journal';
-let LOG = []; try{ LOG = JSON.parse(localStorage.getItem(LKEY) || '[]'); }catch(e){ LOG = []; }
-function saveLog(){ try{ localStorage.setItem(LKEY, JSON.stringify(LOG)); }catch(e){} }
-let pending = null;
-function openAfter(){
-  const id = current;
-  pending = { date:(S.startedAt || new Date()).toISOString(), patient:$('#patient').value.trim(), scene:SCENES[id].name, params:summary(id), options:optsSummary(), done:Math.round(S.elapsed), planned:G.duration, before:Number($('#evaBefore').value), marks:S.marks.slice(), reason:S.reason || '—', headPeak:Math.round(HT.peak), headMean:HT.time > 0 ? Math.round(HT.sum/HT.time) : 0, task:(inst && inst.taskResult ? inst.taskResult() : '') };
-  $('#afterSummary').innerHTML = `<b>${pending.scene}</b> · ${fmtTime(pending.done)} effectuées sur ${fmtTime(pending.planned*60)} · ${pending.reason}<br>Vitesse de tête : moyenne ${pending.headMean}°/s, pic ${pending.headPeak}°/s` + (pending.task ? `<br>${pending.task}` : '') + (pending.marks.length ? `<br>Symptômes marqués à : ${pending.marks.map(fmtTime).join(', ')}` : '');
-  $('#evaAfter').value = pending.before; $('#evaAfterOut').textContent = pending.before; $('#afterNotes').value = ''; $('#after').classList.add('show');
-}
-$('#btnAfterSkip').onclick = () => { pending = null; $('#after').classList.remove('show'); };
-$('#btnAfterSave').onclick = () => { if (pending){ pending.after = Number($('#evaAfter').value); pending.notes = $('#afterNotes').value.trim(); LOG.unshift(pending); saveLog(); renderJournal(); toast('Séance enregistrée'); } pending = null; $('#after').classList.remove('show'); };
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function renderJournal(){
-  const box = $('#journal'); if (!LOG.length){ box.innerHTML = '<div class="empty">Aucune séance enregistrée.</div>'; return; }
-  box.innerHTML = `<table><thead><tr><th>Date</th><th>Scène</th><th>Durée</th><th>Sympt.</th></tr></thead><tbody>${LOG.slice(0,30).map(e => { const d = new Date(e.date), delta = e.after - e.before;
-    return `<tr title="${esc(e.params + ' — ' + e.options + (e.task ? ' — ' + e.task : '') + (e.notes ? ' — ' + e.notes : ''))}"><td class="num">${d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})} ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${e.patient ? '<br><span style="color:#8a98aa">' + esc(e.patient) + '</span>' : ''}</td><td>${esc(e.scene)}${e.task ? '<br><span style="color:#8a98aa">' + esc(e.task) + '</span>' : ''}</td><td class="num">${fmtTime(e.done)}</td><td class="num">${e.before} → ${e.after} <span style="color:${delta>0?'#fca5a5':delta<0?'#86efac':'#8a98aa'}">(${delta>0?'+':''}${delta})</span></td></tr>`; }).join('')}</tbody></table>`;
-}
-function toCSV(){
-  const head = ['Date','Patient','Scène','Paramètres','Options','Durée effectuée (s)','Durée prévue (min)','Symptômes avant','Symptômes après','Delta','Vitesse tête moyenne (°/s)','Vitesse tête pic (°/s)','Tâche','Marques (s)','Arrêt','Observations'];
-  const q = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
-  return [head.map(q).join(';'), ...LOG.map(e => [new Date(e.date).toLocaleString('fr-FR'), e.patient, e.scene, e.params, e.options, e.done, String(e.planned).replace('.',','), e.before, e.after, e.after-e.before, e.headMean, e.headPeak, e.task, (e.marks||[]).join(' '), e.reason, e.notes].map(q).join(';'))].join('\r\n');
-}
-$('#btnCSV').onclick = () => { if (!LOG.length) return toast('Journal vide'); try{ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + toCSV()], {type:'text/csv;charset=utf-8'})); a.download = 'journal-visuo-vestibulaire-' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ toast('Téléchargement impossible ici : utilisez « Copier »'); } };
-$('#btnCopy').onclick = async () => { if (!LOG.length) return toast('Journal vide'); try{ await navigator.clipboard.writeText(toCSV()); toast('Journal copié (format CSV)'); }catch(e){ toast('Copie refusée par le navigateur'); } };
-$('#btnClear').onclick = () => { if (!LOG.length) return; const b = $('#btnClear'); if (b.dataset.confirm){ LOG = []; saveLog(); renderJournal(); b.textContent = 'Effacer le journal'; delete b.dataset.confirm; toast('Journal effacé'); } else { b.dataset.confirm = '1'; b.textContent = 'Confirmer l’effacement'; setTimeout(() => { b.textContent = 'Effacer le journal'; delete b.dataset.confirm; }, 3000); } };
 
 /* =====================================================================
    ENTRÉES
@@ -2948,7 +2890,7 @@ canvas.addEventListener('pointerdown', e => { if (cardboard){ const now = perfor
 canvas.addEventListener('pointermove', e => { setNdc(e); if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x)*0.004; pitch = clamp(drag.pitch + (e.clientY - drag.y)*0.004, -1.4, 1.4); });
 canvas.addEventListener('pointerup', () => { if (IN.mouse.down){ IN.mouse.down = false; IN.mouse.rel = true; } drag = null; }); canvas.addEventListener('pointercancel', () => { drag = null; IN.mouse.down = false; });
 window.addEventListener('keydown', e => { if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return; const k = e.key.toLowerCase();
-  if (k === ' '){ e.preventDefault(); togglePause(); } else if (k === 's') stopSession(); else if (k === 'x') killSession(); else if (k === 'm') mark(); else if (k === 'h') togglePanel(); else if (k === 'r') recenter(); else if (k === 'escape' && cardboard) exitCardboard(); else if (k === 'arrowleft') yaw += 0.08; else if (k === 'arrowright') yaw -= 0.08; else if (k === 'arrowup') pitch = clamp(pitch + 0.06, -1.4, 1.4); else if (k === 'arrowdown') pitch = clamp(pitch - 0.06, -1.4, 1.4); });
+  if (k === ' '){ e.preventDefault(); togglePause(); } else if (k === 's') stopSession(); else if (k === 'x') killSession(); else if (k === 'h') togglePanel(); else if (k === 'r') recenter(); else if (k === 'escape' && cardboard) exitCardboard(); else if (k === 'arrowleft') yaw += 0.08; else if (k === 'arrowright') yaw -= 0.08; else if (k === 'arrowup') pitch = clamp(pitch + 0.06, -1.4, 1.4); else if (k === 'arrowdown') pitch = clamp(pitch - 0.06, -1.4, 1.4); });
 
 /* ---------- WebXR ---------- */
 const btnVR = $('#btnVR'), note = $('#xrnote');
@@ -3003,7 +2945,7 @@ function updateInputVisuals(){
 }
 function clearEdges(){ IN.eff.forEach(e => { e.edge = false; e.release = false; }); }
 let prevA = false, prevB = false;
-function pollXRButtons(){ const s = renderer.xr.getSession(); if (!s) return; let a = false, b = false, st = false; for (const src of s.inputSources){ const gp = src.gamepad; if (!gp) continue; if (gp.buttons[4] && gp.buttons[4].pressed) a = true; if (gp.buttons[5] && gp.buttons[5].pressed) b = true; if (gp.buttons[3] && gp.buttons[3].pressed) st = true; } if (a && !prevA){ mark(); peekUI(); } if (b && !prevB){ recenter(); peekUI(); } if (st && !prevSt) peekUI(); prevA = a; prevB = b; prevSt = st; }
+function pollXRButtons(){ const s = renderer.xr.getSession(); if (!s) return; let a = false, b = false, st = false; for (const src of s.inputSources){ const gp = src.gamepad; if (!gp) continue; if (gp.buttons[4] && gp.buttons[4].pressed) a = true; if (gp.buttons[5] && gp.buttons[5].pressed) b = true; if (gp.buttons[3] && gp.buttons[3].pressed) st = true; } if (a && !prevA) peekUI(); if (b && !prevB){ recenter(); peekUI(); } if (st && !prevSt) peekUI(); prevA = a; prevB = b; prevSt = st; }
 let prevSt = false;
 
 /* ---------- Mode téléphone ---------- */
@@ -3059,7 +3001,7 @@ renderer.setAnimationLoop(() => {
 });
 
 resize();
-applyFix(); applyMask(); refreshButtons(); renderJournal();
+applyFix(); applyMask(); refreshButtons();
 renderCards(); $('#sceneInfo').textContent = 'Chargement de la scène…';
 window.VV = { S, P, G, HT, SCENES, IN, camera, anchor, get inst(){ return inst; }, loadScene, look:(y,p)=>{ yaw = y; pitch = p; } };
 let started = false;
@@ -3097,12 +3039,10 @@ const RC = (() => {
   function status(){
     let hudTxt = ''; try{ if (inst && inst.hud && S.state !== 'idle') hudTxt = String(inst.hud()); }catch(e){}
     const g = {}; for (const k in GMAP) g[k] = G[k];
-    let after = null;
-    if (pending && $('#after').classList.contains('show')){ after = Object.assign({}, pending); delete after.patient; delete after.notes; }
     return { t:Date.now(), id:SID, xr:renderer.xr.isPresenting, card:cardboard, state:S.state, label:stateLabel(), time:timeLabel(),
-      elapsed:Math.round(S.elapsed), k:Math.round(S.k*100)/100, head:Math.round(HT.vel), marks:S.marks.length, hud:hudTxt,
-      scene:current, level:activeLevel, p:P[current], g, warn:$('#warn').textContent, eva:Number($('#evaBefore').value),
-      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), after, ack:lastSeq || 0 };
+      elapsed:Math.round(S.elapsed), k:Math.round(S.k*100)/100, head:Math.round(HT.vel), hud:hudTxt,
+      scene:current, level:activeLevel, p:P[current], g, warn:$('#warn').textContent,
+      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), ack:lastSeq || 0 };
   }
 
   async function put(path, data, keepalive=false){
@@ -3133,16 +3073,12 @@ const RC = (() => {
         if (sid === current){ setParam(d, v); if (!d.rebuild) renderParams(); } else P[sid][d.key] = v;
         break; }
       case 'g': setG(c.key, c.value); break;
-      case 'eva': $('#evaBefore').value = c.value; $('#evaBefore').dispatchEvent(new Event('input')); break;
       case 'toggle': togglePause(); break;
       case 'stop': stopSession(); break;
       case 'kill': killSession(); break;
-      case 'mark': mark(); peekUI(); break;
       case 'recenter': recenter(); peekUI(); break;
       case 'peek': peekUI(6); break;
       case 'safety': if ($('#safety').classList.contains('show')) $('#btnSafetyOk').click(); break;
-      case 'afterSave': if (pending){ $('#evaAfter').value = c.after; $('#evaAfterOut').textContent = c.after; $('#afterNotes').value = ''; $('#btnAfterSave').click(); } break;
-      case 'afterSkip': if (pending) $('#btnAfterSkip').click(); break;
       case 'hello': sendCatalog(); break;
     }
   }
@@ -3183,8 +3119,7 @@ const RC = (() => {
     else if (netOk === false){ st.textContent = `Salle ${room} — liaison impossible : ${netMsg || 'réseau indisponible'}`; st.className = 'info rc-bad'; }
     else if (netOk){ st.textContent = `Salle ${room} — connectée` + (lastCmdAt ? ' · dernière commande ' + new Date(lastCmdAt).toLocaleTimeString('fr-FR') : ' · en attente de la télécommande'); st.className = 'info rc-ok'; }
     else { st.textContent = `Salle ${room} — connexion…`; st.className = 'info'; }
-    if (foot) foot.textContent = on ? 'Journal stocké sur cet appareil. Télécommande active : seuls les réglages et l’état de séance (sans initiales ni observations) transitent par Firebase.'
-                                    : 'Les données restent sur cet appareil (stockage local du navigateur). Aucun envoi réseau.';
+    if (foot) foot.textContent = on ? 'Aucune donnée patient. Télécommande active : seuls les réglages et l’état de séance transitent par Firebase.' : 'Aucune donnée patient n’est saisie ni enregistrée.';
   }
   function start(){
     stop(true); if (!on) { ui(); return; }

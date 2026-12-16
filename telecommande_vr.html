@@ -11,88 +11,86 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-button,select,input,textarea{font:inherit;color:inherit}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+button,select,input{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
 .logo{width:32px;height:32px;border-radius:9px;background:conic-gradient(from 210deg,#0ea5e9,#2dd4bf,#a3e635,#0ea5e9);display:grid;place-items:center;color:#05202a;font-weight:800;font-size:13px}
 h1{font-size:15px;margin:0}
-.rooms{display:flex;gap:4px;margin-left:8px}
-.rooms button{width:34px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:700}
+.rooms{display:flex;gap:4px;align-items:center;margin-left:6px;font-size:12px;color:var(--mut)}
+.rooms button{width:32px;height:28px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:700}
 .rooms button.on{border-color:var(--acc);background:#0f2a2b;color:var(--acc)}
 .chip{display:flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:12.5px;white-space:nowrap}
 .chip i{width:9px;height:9px;border-radius:50%;background:#475569;flex:none}
-.chip.ok i{background:var(--ok)} .chip.warn i{background:var(--warn)} .chip.bad i{background:var(--danger)}
+.chip.ok i{background:var(--ok)} .chip.amber i{background:var(--warn)} .chip.bad i{background:var(--danger)}
 .spacer{flex:1}
 .kbd{font-size:11.5px;color:var(--mut)}
 kbd{background:#1c2836;border:1px solid #2c3b4f;border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:11px;color:#cbd5e1}
 
-main{display:grid;grid-template-columns:minmax(250px,300px) minmax(320px,1fr) minmax(330px,390px);gap:16px;padding:16px 18px 40px;align-items:start}
-@media (max-width:1100px){ main{grid-template-columns:1fr 1fr} #colSession{grid-column:1/-1;grid-row:1} }
-@media (max-width:720px){ main{grid-template-columns:1fr} }
-section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
-section + section{margin-top:16px}
-h2{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mut);margin:0 0 12px;font-weight:700}
-h3{font-size:16px;margin:0 0 2px}
-.cat{font-size:10.5px;color:#6b7c90;text-transform:uppercase;letter-spacing:1px;margin:12px 0 6px;font-weight:700}
-.cat:first-child{margin-top:0}
-.card{display:block;width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;text-align:left;cursor:pointer;margin-bottom:6px;transition:border-color .15s,background .15s}
-.card:hover{border-color:#36506b}
-.card.active{border-color:var(--acc);background:#0f2a2b}
-.card b{display:block;font-size:12.5px;font-weight:600}
-.card span{display:block;font-size:10.5px;color:var(--mut);margin-top:2px;line-height:1.3}
-.tag{color:var(--mut);font-size:12px;margin:0 0 10px}
-.info{background:#0e1620;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:9px 11px;font-size:12px;color:#c4cfdb}
-.scwarn{display:none;margin-top:10px;background:#2a1d06;border:1px solid #78510a;color:#fcd34d;border-radius:8px;padding:9px 11px;font-size:12px}
-.scwarn.show{display:block}
-.levels{display:flex;gap:6px;margin:6px 0 4px}
-.levels button{flex:1;height:36px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:700;font-size:14px}
-.levels button.on{border-color:var(--acc);background:#0f2a2b;color:var(--acc)}
-.prm{margin:14px 0}
-.prm-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.prm label{font-size:12.5px;color:#cdd7e2}
-.prm output{font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--acc);font-weight:600;white-space:nowrap}
-.prm small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-select,input[type=text],input[type=number],textarea{width:100%;background:#0c131b;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:5px;outline:none}
-select:focus,input:focus,textarea:focus{border-color:var(--acc)}
-input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 0}
-label.check{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#cdd7e2;margin:10px 0;cursor:pointer}
-label.check input{margin-top:3px;accent-color:var(--acc)}
-details{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
-summary{cursor:pointer;font-size:12.5px;font-weight:600;color:#cbd5e1;padding:2px 0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:18px 20px 40px;align-items:start}
+@media (max-width:980px){ main{grid-template-columns:1fr} #ctrl{position:static;max-height:none} }
 
-.status{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;background:#0e1620;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.dot{width:14px;height:14px;border-radius:50%;background:#475569;grid-row:span 2}
+/* Galerie */
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.filters button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 13px;cursor:pointer;font-size:12.5px;color:#cbd5e1}
+.filters button.on{border-color:var(--acc);color:var(--acc);background:#0f2a2b}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.card{position:relative;display:flex;flex-direction:column;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:0;cursor:pointer;overflow:hidden;min-height:132px;transition:border-color .15s,transform .15s}
+.card:hover{border-color:#3b5673;transform:translateY(-1px)}
+.card .band{height:6px;background:var(--c)}
+.card .body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:5px;flex:1}
+.card .cat{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:var(--c);font-weight:700}
+.card b{font-size:15px;font-weight:650;line-height:1.25}
+.card span.tag{font-size:12px;color:var(--mut);line-height:1.35}
+.card.active{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.card .now{display:none;position:absolute;top:14px;right:10px;font-size:10.5px;font-weight:700;color:#05202a;background:var(--acc);border-radius:999px;padding:2px 8px}
+.card.active .now{display:block}
+.empty{color:var(--mut);font-size:13px;padding:30px 0;text-align:center;grid-column:1/-1}
+
+/* Commande */
+#ctrl{position:sticky;top:66px;max-height:calc(100vh - 84px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mut);margin:18px 0 10px;font-weight:700}
+h2:first-child{margin-top:0}
+.status{background:#0e1620;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.status .top{display:flex;align-items:center;gap:10px}
+.dot{width:12px;height:12px;border-radius:50%;background:#475569;flex:none}
 .dot.run{background:var(--ok);box-shadow:0 0 10px var(--ok)} .dot.pause{background:var(--warn)} .dot.stop{background:var(--danger)}
-.lbl{font-weight:700;font-size:15px}
-.time{font-variant-numeric:tabular-nums;color:#cbd5e1;font-size:13px}
-.bar{grid-column:1/-1;height:6px;border-radius:4px;background:#1c2836;overflow:hidden;margin-top:8px}
+.scname{font-weight:700;font-size:16px;line-height:1.25}
+.stline{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:12.5px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:4px;background:#1c2836;overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc-d),var(--acc));transition:width .4s}
-.meta{grid-column:1/-1;display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}
-.meta b{color:var(--txt);font-variant-numeric:tabular-nums}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:600;font-size:13.5px;transition:border-color .15s,background .15s}
-.btn:hover:not(:disabled){border-color:#36506b}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:600;font-size:13.5px}
+.btn:hover:not(:disabled){border-color:#3b5673}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .btn.primary{background:var(--acc-d);border-color:var(--acc);color:#ecfeff}
 .btn.danger{background:#5b1414;border-color:var(--danger);color:#fee2e2}
 .btn.big{padding:14px 12px;font-size:15px}
 .btn.wide{grid-column:1/-1}
+.levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.levels button{height:42px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:700;font-size:16px}
+.levels button.on{border-color:var(--acc);background:#0f2a2b;color:var(--acc)}
+.lvhint{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:4px}
+.prm{margin:12px 0}
+.prm-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.prm label{font-size:12.5px;color:#cdd7e2}
+.prm output{font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--acc);font-weight:600;white-space:nowrap}
+.prm small{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+select,input[type=number]{width:100%;background:#0c131b;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:5px;outline:none}
+select:focus,input:focus{border-color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 0}
+label.check{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#cdd7e2;margin:10px 0;cursor:pointer}
+label.check input{margin-top:3px;accent-color:var(--acc)}
+details{border-top:1px solid var(--line);padding-top:10px;margin-top:14px}
+summary{cursor:pointer;font-size:12.5px;font-weight:650;color:#cbd5e1;padding:2px 0}
+details details{margin-top:8px}
+.scwarn{display:none;margin-top:10px;background:#2a1d06;border:1px solid #78510a;color:#fcd34d;border-radius:8px;padding:9px 11px;font-size:12px}
+.scwarn.show{display:block}
 .banner{display:none;border-radius:10px;padding:11px 13px;font-size:12.5px;margin-bottom:12px}
 .banner.show{display:block}
 .banner.amber{background:#2a1d06;border:1px solid #78510a;color:#fde68a}
 .banner.blue{background:#0b2233;border:1px solid #1e4b6b;color:#bae6fd}
 .banner .btn{margin-top:8px;width:100%}
-.after{display:none;border:1px solid var(--acc);background:#0d2324;border-radius:12px;padding:14px;margin-top:14px}
-.after.show{display:block}
-.after p{margin:0 0 6px;font-size:12.5px;color:#cbd5e1}
-.off main{opacity:.45;pointer-events:none}
-.off main #colSession .keepalive{pointer-events:auto}
-.empty{color:var(--mut);font-size:12.5px;padding:6px 0}
-table{width:100%;border-collapse:collapse;font-size:12px}
-th{text-align:left;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line);padding:5px 4px}
-td{border-bottom:1px solid #1a2532;padding:6px 4px;vertical-align:top}
-td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
-.foot{color:var(--mut);font-size:11.5px;margin:10px 0 0}
+.off .card, .off #ctrl .needs{opacity:.45;pointer-events:none}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#1c2836;border:1px solid #2c3b4f;border-radius:10px;padding:9px 16px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
 #toast.show{opacity:1;transform:translateX(-50%)}
 </style>
@@ -101,135 +99,83 @@ td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 <header>
   <div class="logo">VV</div>
   <h1>Télécommande VR</h1>
-  <div class="rooms" id="rooms" title="Salle (doit correspondre à celle choisie dans le casque)"></div>
+  <div class="rooms" id="rooms" title="Salle (identique à celle du casque)">Salle</div>
   <div class="chip" id="chipNet"><i></i><span>Firebase…</span></div>
   <div class="chip" id="chipHs"><i></i><span>Casque : en attente</span></div>
   <div class="spacer"></div>
-  <div class="kbd"><kbd>Espace</kbd> démarrer / pause · <kbd>S</kbd> arrêt progressif · <kbd>X</kbd> arrêt immédiat · <kbd>M</kbd> marquer · <kbd>R</kbd> recentrer</div>
+  <div class="kbd"><kbd>Espace</kbd> démarrer / pause · <kbd>S</kbd> arrêt progressif · <kbd>X</kbd> arrêt immédiat · <kbd>R</kbd> recentrer</div>
 </header>
 
 <main>
-  <div id="colScenes">
-    <section>
-      <h2>Scènes</h2>
-      <div id="cards"><div class="empty">En attente du casque…</div></div>
-    </section>
-  </div>
+  <section>
+    <div class="filters" id="filters"></div>
+    <div class="gallery" id="gallery"><div class="empty">En attente du casque…<br>Ouvrez l’exercice dans le casque (adresse se terminant par <b>?salle=A</b>).</div></div>
+  </section>
 
-  <div id="colScene">
-    <section>
-      <h3 id="scName">—</h3>
-      <p class="tag" id="scTag"></p>
-      <div class="info" id="scInfo">Ouvrez l’exercice dans le casque avec la télécommande activée (adresse se terminant par <b>?salle=A</b>).</div>
+  <aside id="ctrl">
+    <div class="banner amber" id="bnSafety">Le casque affiche l’écran « Avant utilisation ».
+      <button class="btn" id="btnSafety">J’ai compris — valider depuis l’ordinateur</button></div>
+    <div class="banner blue" id="bnXR">Le casque n’est pas en VR : appuyer une fois sur <b>« Entrer en VR »</b> avec la manette ou le doigt.</div>
+
+    <div class="status">
+      <div class="top"><div class="dot" id="stDot"></div><div class="scname" id="stScene">—</div></div>
+      <div class="stline"><span id="stLbl">Casque non connecté</span><span id="stTime"></span></div>
+      <div class="bar" title="Intensité du stimulus"><i id="stBar"></i></div>
+      <div class="stline"><span id="stHud"></span><span>Tête <b id="stHead">—</b> °/s</span></div>
+    </div>
+
+    <div class="btns needs">
+      <button class="btn primary big" id="btnToggle">Démarrer</button>
+      <button class="btn big" id="btnStop">Arrêt progressif</button>
+      <button class="btn" id="btnRecenter">Recentrer la vue</button>
+      <button class="btn" id="btnPeek">État dans le casque</button>
+      <button class="btn danger big wide" id="btnKill">Arrêt immédiat</button>
+    </div>
+
+    <div class="needs">
+      <h2>Intensité</h2>
+      <div class="levels" id="levels"></div>
+      <div class="lvhint"><span>douce</span><span>forte</span></div>
       <div class="scwarn" id="warn"></div>
-      <div class="prm">
-        <label>Niveau de progression</label>
-        <div class="levels" id="levels"></div>
-      </div>
-      <div id="params"></div>
-    </section>
 
-    <section>
-      <h2>Options de la séance</h2>
-      <details open>
-        <summary>Regard et cible de fixation</summary>
+      <h2>Réglages de l’exercice</h2>
+      <div id="params"><div class="empty" style="padding:8px 0;text-align:left">Choisissez un exercice dans la galerie.</div></div>
+
+      <h2>Séance</h2>
+      <div class="row2">
+        <div class="prm"><label>Durée (min)</label><input type="number" data-g="duration" min="0.5" max="30" step="0.5"></div>
+        <div class="prm"><label>Délai avant départ (s)</label><input type="number" data-g="delay" min="0" max="30" step="1"></div>
+      </div>
+      <label class="check"><input type="checkbox" data-g="auto"> Démarrer automatiquement à l’entrée en VR</label>
+
+      <details>
+        <summary>Options avancées</summary>
         <div class="prm"><label>Cible de fixation</label>
           <select data-g="fix">
             <option value="none">Aucune (regard libre)</option>
             <option value="head">Liée à la tête — suppression du nystagmus optocinétique</option>
-            <option value="world">Fixe dans l’espace — RVO ×1 (tourner la tête en fixant)</option>
+            <option value="world">Fixe dans l’espace — RVO ×1</option>
             <option value="x2">Opposée à la tête — RVO ×2</option>
           </select></div>
-        <label class="check"><input type="checkbox" data-g="fixLetters"> Lettres changeantes sur la cible (lecture à voix haute)</label>
-      </details>
-      <details>
-        <summary>Champ visuel (masques)</summary>
-        <div class="prm"><label>Masque</label>
-          <select data-g="mask"><option value="none">Aucun</option><option value="peri">Centre masqué — stimulation périphérique seule</option><option value="central">Périphérie masquée — vision centrale seule</option></select></div>
+        <label class="check"><input type="checkbox" data-g="fixLetters"> Lettres changeantes sur la cible</label>
+        <div class="prm"><label>Masque du champ visuel</label>
+          <select data-g="mask"><option value="none">Aucun</option><option value="peri">Centre masqué — périphérie seule</option><option value="central">Périphérie masquée — centre seul</option></select></div>
         <div class="prm"><div class="prm-h"><label>Rayon du masque</label><output data-out="maskDeg"></output></div><input type="range" data-g="maskDeg" min="5" max="60" step="1"></div>
         <div class="prm"><label>Hémichamp visible</label>
           <select data-g="hemi"><option value="0">Les deux</option><option value="1">Gauche seulement</option><option value="2">Droit seulement</option><option value="3">Supérieur seulement</option><option value="4">Inférieur seulement</option></select></div>
-      </details>
-      <details>
-        <summary>Interaction avec les mouvements de tête</summary>
         <div class="prm"><div class="prm-h"><label>Gain visuo-vestibulaire (lacet)</label><output data-out="gain"></output></div><input type="range" data-g="gain" min="0.5" max="1.5" step="0.05">
-          <small>1 = monde stable. Différent de 1 : conflit volontaire pour l’adaptation du RVO. Stades avancés, patient assis.</small></div>
-        <label class="check"><input type="checkbox" data-g="hud"> Afficher minuteur, état et vitesse de tête dans le casque</label>
-        <label class="check"><input type="checkbox" data-g="auto"> Démarrer la séance à l’entrée en VR</label>
-      </details>
-      <details>
-        <summary>Son et minutage</summary>
-        <div class="prm"><div class="prm-h"><label>Volume (ambiance et sons)</label><output data-out="vol"></output></div><input type="range" data-g="vol" min="0" max="100" step="5"></div>
-        <div class="prm"><label>Métronome — mouvements de tête (bip alterné G/D)</label>
-          <select data-g="metro"><option value="0">Désactivé</option><option value="0.25">0,25 Hz (1 mouvement / 4 s)</option><option value="0.5">0,5 Hz</option><option value="1">1 Hz</option><option value="1.5">1,5 Hz</option><option value="2">2 Hz</option></select></div>
+          <small>1 = monde stable. Différent de 1 : conflit volontaire pour l’adaptation du RVO.</small></div>
+        <div class="prm"><div class="prm-h"><label>Volume</label><output data-out="vol"></output></div><input type="range" data-g="vol" min="0" max="100" step="5"></div>
+        <div class="prm"><label>Métronome (mouvements de tête)</label>
+          <select data-g="metro"><option value="0">Désactivé</option><option value="0.25">0,25 Hz</option><option value="0.5">0,5 Hz</option><option value="1">1 Hz</option><option value="1.5">1,5 Hz</option><option value="2">2 Hz</option></select></div>
         <div class="row2">
           <div class="prm"><label>Montée progressive (s)</label><input type="number" data-g="ramp" min="1" max="60" step="1"></div>
           <div class="prm"><label>Arrêt progressif (s)</label><input type="number" data-g="fade" min="1" max="20" step="1"></div>
         </div>
+        <label class="check"><input type="checkbox" data-g="hud"> Afficher minuteur et état dans le casque</label>
       </details>
-    </section>
-  </div>
-
-  <div id="colSession">
-    <section class="keepalive">
-      <h2>Séance</h2>
-      <div class="banner amber" id="bnSafety">Le casque affiche l’écran « Avant utilisation ».
-        <button class="btn" id="btnSafety">J’ai compris — valider depuis l’ordinateur</button></div>
-      <div class="banner blue" id="bnXR">Le casque n’est pas en VR : le patient (ou vous) doit appuyer une fois sur <b>« Entrer en VR »</b> avec la manette ou le doigt.</div>
-
-      <div class="status">
-        <div class="dot" id="stDot"></div>
-        <div class="lbl" id="stLbl">—</div>
-        <div class="time" id="stTime">—</div>
-        <div class="bar" title="Intensité du stimulus"><i id="stBar"></i></div>
-        <div class="meta">
-          <span>Tête <b id="stHead">—</b> °/s</span>
-          <span>Marques <b id="stMarks">0</b></span>
-          <span id="stHud"></span>
-        </div>
-      </div>
-
-      <div class="btns">
-        <button class="btn primary big" id="btnToggle">Démarrer</button>
-        <button class="btn big" id="btnStop">Arrêt progressif</button>
-        <button class="btn" id="btnMark">Marquer un symptôme</button>
-        <button class="btn" id="btnRecenter">Recentrer la vue</button>
-        <button class="btn danger big wide" id="btnKill">Arrêt immédiat</button>
-      </div>
-
-      <div class="after" id="after">
-        <h2 style="color:var(--acc)">Fin de séance</h2>
-        <p id="afterSummary"></p>
-        <div class="prm"><div class="prm-h"><label>Symptômes après séance (0–10)</label><output id="evaAfterOut">0</output></div>
-          <input type="range" id="evaAfter" min="0" max="10" step="1" value="0"></div>
-        <div class="prm"><label>Observations (restent sur cet ordinateur)</label><textarea id="afterNotes" rows="3" placeholder="Nausées, instabilité, stratégie de regard, tolérance…"></textarea></div>
-        <div class="btns">
-          <button class="btn" id="btnAfterSkip">Ne pas enregistrer</button>
-          <button class="btn primary" id="btnAfterSave">Enregistrer</button>
-        </div>
-      </div>
-
-      <div class="prm"><label>Patient (initiales ou n° interne — reste sur cet ordinateur)</label><input type="text" id="patient" placeholder="ex. J.D. — pas de nom complet"></div>
-      <div class="prm"><div class="prm-h"><label>Symptômes avant séance (0–10)</label><output id="evaBeforeOut">0</output></div>
-        <input type="range" id="evaBefore" min="0" max="10" step="1" value="0"></div>
-      <div class="row2">
-        <div class="prm"><label>Durée (min)</label><input type="number" data-g="duration" min="0.5" max="30" step="0.5"></div>
-        <div class="prm"><label>Délai d’entrée VR (s)</label><input type="number" data-g="delay" min="0" max="30" step="1"></div>
-      </div>
-      <button class="btn" id="btnPeek" style="width:100%">Afficher l’état dans le casque (5 s)</button>
-    </section>
-
-    <section class="keepalive">
-      <h2>Journal (cet ordinateur)</h2>
-      <div id="journal"></div>
-      <div class="btns">
-        <button class="btn" id="btnCSV">Exporter CSV</button>
-        <button class="btn" id="btnCopy">Copier</button>
-        <button class="btn wide" id="btnClear" style="color:#fca5a5">Effacer le journal</button>
-      </div>
-      <p class="foot">Initiales, observations et journal restent dans ce navigateur. Seuls les réglages et l’état de séance transitent par Firebase.</p>
-    </section>
-  </div>
+    </div>
+  </aside>
 </main>
 <div id="toast"></div>
 
@@ -243,10 +189,11 @@ const clean = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice
 const ls = (k, v) => { try{ if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){} return null; };
 let room = clean(qs.get('salle')) || clean(ls('vv-remote-room')) || 'A';
 const base = () => `${DB}/salles/vr-${room}`;
+const PALETTE = ['#38bdf8','#a78bfa','#34d399','#fbbf24','#f472b6','#fb923c','#60a5fa'];
 
 let HS = null, CAT = null, hsSeenAt = 0, lastHsT = 0, netOk = null, netMsg = '', closer = null, catBusy = false, helloAt = 0;
-let builtScene = null, builtCat = null;
-const lock = {};                 // contrôles en cours de manipulation : pas d'écrasement par l'état du casque
+let builtScene = null, builtCat = null, filter = ls('vv-remote-filter') || 'all';
+const lock = {};
 const touch = k => { lock[k] = performance.now(); };
 const locked = k => lock[k] && performance.now() - lock[k] < 1800;
 
@@ -282,7 +229,7 @@ async function flush(){
   putBusy = false; if (putDirty) flush();
 }
 function send(c){
-  if (c.type === 'param' || c.type === 'g' || c.type === 'eva') queue = queue.filter(q => !(q.type === c.type && q.key === c.key && q.scene === c.scene));
+  if (c.type === 'param' || c.type === 'g') queue = queue.filter(q => !(q.type === c.type && q.key === c.key && q.scene === c.scene));
   seq = Math.max(Date.now(), seq + 1); queue.push(Object.assign({s:seq}, c)); if (queue.length > 16) queue = queue.slice(-16);
   flush();
 }
@@ -319,15 +266,15 @@ function setNet(ok, msg=''){ if (netOk === ok && netMsg === msg) return; netOk =
 
 /* ---------- Affichage ---------- */
 const fmt = (v, step) => { const dec = step && step < 1 ? (String(step).split('.')[1] || '').length : 0; return Number(v).toFixed(dec).replace('.', ','); };
-const fmtTime = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const arr = a => Array.isArray(a) ? a : (a && typeof a === 'object' ? Object.values(a) : []);
+const catColor = cat => { const i = CAT ? arr(CAT.cats).indexOf(cat) : -1; return PALETTE[(i < 0 ? 0 : i) % PALETTE.length]; };
 let toastT = 0;
 function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
 
 function renderRooms(){
   const box = $('#rooms'); const list = [...new Set(['A','B','C', room])];
-  box.innerHTML = ''; for (const r of list){ const b = document.createElement('button'); b.textContent = r; b.className = r === room ? 'on' : ''; b.title = 'Salle ' + r;
+  box.innerHTML = 'Salle'; for (const r of list){ const b = document.createElement('button'); b.textContent = r; b.className = r === room ? 'on' : '';
     b.onclick = () => { if (r === room) return; room = r; ls('vv-remote-room', room); connect(); }; box.appendChild(b); }
 }
 function chip(el, cls, txt){ el.className = 'chip ' + cls; el.querySelector('span').textContent = txt; }
@@ -335,30 +282,41 @@ function renderChips(){
   chip($('#chipNet'), netOk === false ? 'bad' : netOk ? 'ok' : '', netOk === false ? 'Firebase : ' + (netMsg || 'erreur') : netOk ? 'Firebase : connecté' : 'Firebase : connexion…');
   let c = '', t = 'Casque (salle ' + room + ') : en attente';
   if (HS && HS.off) { c = 'bad'; t = 'Casque : page fermée'; }
-  else if (online()) { c = HS.xr ? 'ok' : 'warn'; t = 'Casque : ' + (HS.xr ? 'en VR' : 'connecté, hors VR'); }
+  else if (online()) { c = HS.xr ? 'ok' : 'amber'; t = 'Casque : ' + (HS.xr ? 'en VR' : 'connecté, hors VR'); }
   else if (HS) { c = 'bad'; t = 'Casque : hors ligne'; }
   chip($('#chipHs'), c, t);
   document.body.classList.toggle('off', !online());
 }
 
-function renderCards(){
-  if (!CAT){ $('#cards').innerHTML = '<div class="empty">' + (online() ? 'Chargement des scènes…' : 'En attente du casque…') + '</div>'; return; }
+function renderGallery(){
+  const gal = $('#gallery');
+  if (!CAT){ gal.innerHTML = '<div class="empty">' + (online() ? 'Chargement des exercices…' : 'En attente du casque…<br>Ouvrez l’exercice dans le casque (adresse se terminant par <b>?salle=' + esc(room) + '</b>).') + '</div>'; $('#filters').innerHTML = ''; return; }
   if (builtCat !== CAT){
-    const box = $('#cards'); box.innerHTML = ''; const order = arr(CAT.order);
-    for (const cat of arr(CAT.cats)){
-      const ids = order.filter(id => CAT.scenes[id] && CAT.scenes[id].cat === cat); if (!ids.length) continue;
-      const h = document.createElement('div'); h.className = 'cat'; h.textContent = cat; box.appendChild(h);
-      for (const id of ids){ const s = CAT.scenes[id], b = document.createElement('button'); b.className = 'card'; b.dataset.id = id;
-        b.innerHTML = `<b>${esc(s.name)}</b><span>${esc(s.tag)}</span>`; b.onclick = () => { send({type:'scene', id}); $$('.card').forEach(x => x.classList.toggle('active', x === b)); touch('scene'); }; box.appendChild(b); }
+    const cats = arr(CAT.cats); if (filter !== 'all' && !cats.includes(filter)) filter = 'all';
+    const fb = $('#filters'); fb.innerHTML = '';
+    for (const f of ['all', ...cats]){ const b = document.createElement('button'); b.textContent = f === 'all' ? 'Tous les exercices' : f; b.dataset.f = f;
+      if (f !== 'all') b.style.setProperty('--c', catColor(f));
+      b.onclick = () => { filter = f; ls('vv-remote-filter', f); applyFilter(); }; fb.appendChild(b); }
+    gal.innerHTML = '';
+    const order = arr(CAT.order);
+    for (const cat of cats) for (const id of order.filter(i => CAT.scenes[i] && CAT.scenes[i].cat === cat)){
+      const s = CAT.scenes[id], b = document.createElement('button'); b.className = 'card'; b.dataset.id = id; b.dataset.cat = cat; b.style.setProperty('--c', catColor(cat));
+      b.innerHTML = `<div class="band"></div><div class="body"><div class="cat">${esc(cat)}</div><b>${esc(s.name)}</b><span class="tag">${esc(s.tag)}</span></div><div class="now">En cours</div>`;
+      b.title = s.info || '';
+      b.onclick = () => { send({type:'scene', id}); touch('scene'); $$('.card').forEach(x => x.classList.toggle('active', x === b)); };
+      gal.appendChild(b);
     }
-    builtCat = CAT; builtScene = null;
+    builtCat = CAT; builtScene = null; applyFilter();
   }
   if (HS && !locked('scene')) $$('.card').forEach(b => b.classList.toggle('active', b.dataset.id === HS.scene));
+}
+function applyFilter(){
+  $$('#filters button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
+  $$('.card').forEach(c => c.style.display = filter === 'all' || c.dataset.cat === filter ? '' : 'none');
 }
 
 function buildScene(id){
   const s = CAT.scenes[id]; builtScene = id;
-  $('#scName').textContent = s.name; $('#scTag').textContent = s.tag + (s.interactive ? ' · interactif (manettes ou mains)' : ''); $('#scInfo').textContent = s.info;
   const lv = $('#levels'); lv.innerHTML = '';
   for (let i=0;i<5;i++){ const b = document.createElement('button'); b.textContent = i+1; b.title = 'Niveau ' + (i+1);
     b.onclick = () => { send({type:'level', scene:id, i}); touch('level'); [...lv.children].forEach((x,j) => x.classList.toggle('on', j === i)); }; lv.appendChild(b); }
@@ -376,7 +334,7 @@ function buildScene(id){
       inp.oninput = () => { touch(k); show(); if (!d.rebuild) sendThrottled(k, {type:'param', scene:id, key:d.key, value:Number(inp.value)}); };
       inp.onchange = () => { touch(k); send({type:'param', scene:id, key:d.key, value:Number(inp.value)}); };
       inp._show = show;
-      if (d.rebuild) row.insertAdjacentHTML('beforeend', '<small>Recharge la scène (appliqué au relâchement).</small>');
+      if (d.rebuild) row.insertAdjacentHTML('beforeend', '<small>Appliqué au relâchement (recharge la scène).</small>');
     }
     box.appendChild(row);
   }
@@ -400,7 +358,6 @@ function renderOptions(){
   for (const el of $$('[data-g]')){ const k = el.dataset.g; if (HS.g[k] === undefined || locked('g:' + k) || document.activeElement === el && el.type === 'number') continue;
     if (el.type === 'checkbox') el.checked = !!HS.g[k]; else el.value = String(HS.g[k]); }
   showOut();
-  if (!locked('eva') && HS.eva !== undefined){ $('#evaBefore').value = HS.eva; $('#evaBeforeOut').textContent = HS.eva; }
 }
 function showOut(){
   const v = k => $(`[data-g="${k}"]`).value;
@@ -413,68 +370,28 @@ for (const el of $$('[data-g]')){
   if (el.type === 'range'){ el.oninput = () => { touch('g:' + k); showOut(); sendThrottled('g:' + k, {type:'g', key:k, value:val()}); }; el.onchange = () => { touch('g:' + k); send({type:'g', key:k, value:val()}); }; }
   else el.onchange = () => { touch('g:' + k); if (el.type === 'number' && isNaN(val())) return; send({type:'g', key:k, value:val()}); };
 }
-$('#evaBefore').oninput = e => { touch('eva'); $('#evaBeforeOut').textContent = e.target.value; sendThrottled('eva', {type:'eva', key:'eva', value:Number(e.target.value)}); };
-$('#evaAfter').oninput = e => $('#evaAfterOut').textContent = e.target.value;
 
 function renderSession(){
   const on = online(), st = on ? HS.state : null;
   $('#stDot').className = 'dot ' + ({running:'run', paused:'pause', countdown:'pause', stopping:'stop'}[st] || '');
-  $('#stLbl').textContent = on ? HS.label + (CAT && CAT.scenes[HS.scene] ? ' — ' + CAT.scenes[HS.scene].name : '') : 'Casque non connecté';
-  $('#stTime').textContent = on ? HS.time : 'Activez la télécommande dans le casque (salle ' + room + ')';
+  $('#stScene').textContent = on && CAT && CAT.scenes[HS.scene] ? CAT.scenes[HS.scene].name : '—';
+  $('#stLbl').textContent = on ? HS.label : 'Casque non connecté';
+  $('#stTime').textContent = on ? HS.time : '';
   $('#stBar').style.width = on ? Math.round((HS.k || 0)*100) + '%' : '0';
-  $('#stHead').textContent = on ? HS.head : '—'; $('#stMarks').textContent = on ? HS.marks : 0; $('#stHud').textContent = on && HS.hud ? HS.hud : '';
+  $('#stHead').textContent = on ? HS.head : '—'; $('#stHud').textContent = on && HS.hud ? HS.hud : '';
   $('#btnToggle').textContent = st === 'running' ? 'Pause' : st === 'stopping' ? 'Arrêt…' : st === 'paused' || st === 'countdown' ? 'Reprendre' : 'Démarrer';
   $('#btnToggle').disabled = !on || st === 'stopping' || HS.safety;
   $('#btnStop').disabled = !on || st === 'idle' || st === 'stopping';
   $('#btnKill').disabled = !on || st === 'idle';
-  $('#btnMark').disabled = !on || !(st === 'running' || st === 'paused');
   $('#btnRecenter').disabled = !on; $('#btnPeek').disabled = !on;
   $('#bnSafety').classList.toggle('show', !!(on && HS.safety));
   $('#bnXR').classList.toggle('show', !!(on && !HS.xr && !HS.card && !HS.safety));
-  renderAfter();
 }
-
-/* ---------- Fin de séance et journal local ---------- */
-const JKEY = 'vv-remote-journal';
-let LOG = []; try{ LOG = JSON.parse(ls(JKEY) || '[]'); }catch(e){ LOG = []; }
-const saveLog = () => ls(JKEY, JSON.stringify(LOG));
-let afterDone = null, afterShown = null;
-function renderAfter(){
-  const a = online() && HS.after ? HS.after : null, box = $('#after');
-  if (!a || a.date === afterDone){ box.classList.remove('show'); afterShown = null; return; }
-  if (afterShown !== a.date){
-    afterShown = a.date; const marks = arr(a.marks);
-    $('#afterSummary').innerHTML = `<b>${esc(a.scene)}</b> · ${fmtTime(a.done)} effectuées sur ${fmtTime(a.planned*60)} · ${esc(a.reason)}<br>Vitesse de tête : moyenne ${a.headMean}°/s, pic ${a.headPeak}°/s`
-      + (a.task ? `<br>${esc(a.task)}` : '') + (marks.length ? `<br>Symptômes marqués à : ${marks.map(fmtTime).join(', ')}` : '');
-    $('#evaAfter').value = a.before; $('#evaAfterOut').textContent = a.before; $('#afterNotes').value = '';
-  }
-  box.classList.add('show');
-}
-$('#btnAfterSave').onclick = () => {
-  const a = HS && HS.after; if (!a) return; const after = Number($('#evaAfter').value);
-  LOG.unshift(Object.assign({}, a, { marks:arr(a.marks), patient:$('#patient').value.trim(), after, notes:$('#afterNotes').value.trim() })); saveLog(); renderJournal();
-  send({type:'afterSave', after}); afterDone = a.date; renderAfter(); toast('Séance enregistrée sur cet ordinateur');
-};
-$('#btnAfterSkip').onclick = () => { const a = HS && HS.after; if (!a) return; send({type:'afterSkip'}); afterDone = a.date; renderAfter(); };
-function renderJournal(){
-  const box = $('#journal'); if (!LOG.length){ box.innerHTML = '<div class="empty">Aucune séance enregistrée.</div>'; return; }
-  box.innerHTML = `<table><thead><tr><th>Date</th><th>Scène</th><th>Durée</th><th>Sympt.</th></tr></thead><tbody>${LOG.slice(0,30).map(e => { const d = new Date(e.date), delta = e.after - e.before;
-    return `<tr title="${esc(e.params + ' — ' + e.options + (e.task ? ' — ' + e.task : '') + (e.notes ? ' — ' + e.notes : ''))}"><td class="num">${d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})} ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${e.patient ? '<br><span style="color:#8a98aa">' + esc(e.patient) + '</span>' : ''}</td><td>${esc(e.scene)}</td><td class="num">${fmtTime(e.done)}</td><td class="num">${e.before} → ${e.after} <span style="color:${delta > 0 ? '#fca5a5' : '#86efac'}">(${delta > 0 ? '+' : ''}${delta})</span></td></tr>`; }).join('')}</tbody></table>`;
-}
-function toCSV(){
-  const head = ['Date','Patient','Scène','Paramètres','Options','Durée effectuée (s)','Durée prévue (min)','Symptômes avant','Symptômes après','Delta','Vitesse tête moyenne (°/s)','Vitesse tête pic (°/s)','Tâche','Marques (s)','Arrêt','Observations'];
-  const q = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
-  return [head.map(q).join(';'), ...LOG.map(e => [new Date(e.date).toLocaleString('fr-FR'), e.patient, e.scene, e.params, e.options, e.done, String(e.planned).replace('.',','), e.before, e.after, e.after-e.before, e.headMean, e.headPeak, e.task, arr(e.marks).join(' '), e.reason, e.notes].map(q).join(';'))].join('\r\n');
-}
-$('#btnCSV').onclick = () => { if (!LOG.length) return toast('Journal vide'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + toCSV()], {type:'text/csv;charset=utf-8'})); a.download = 'journal-visuo-vestibulaire-' + new Date().toISOString().slice(0,10) + '.csv'; document.body.appendChild(a); a.click(); a.remove(); };
-$('#btnCopy').onclick = async () => { if (!LOG.length) return toast('Journal vide'); try{ await navigator.clipboard.writeText(toCSV()); toast('Journal copié (format CSV)'); }catch(e){ toast('Copie refusée par le navigateur'); } };
-$('#btnClear').onclick = () => { if (!LOG.length) return; const b = $('#btnClear'); if (b.dataset.confirm){ LOG = []; saveLog(); renderJournal(); b.textContent = 'Effacer le journal'; delete b.dataset.confirm; toast('Journal effacé'); } else { b.dataset.confirm = '1'; b.textContent = 'Confirmer l’effacement'; setTimeout(() => { b.textContent = 'Effacer le journal'; delete b.dataset.confirm; }, 3000); } };
 
 /* ---------- Boutons et clavier ---------- */
 $('#btnToggle').onclick = () => send({type:'toggle'});
 $('#btnStop').onclick = () => send({type:'stop'});
 $('#btnKill').onclick = () => send({type:'kill'});
-$('#btnMark').onclick = () => { send({type:'mark'}); toast('Symptôme marqué'); };
 $('#btnRecenter').onclick = () => send({type:'recenter'});
 $('#btnPeek').onclick = () => send({type:'peek'});
 $('#btnSafety').onclick = () => send({type:'safety'});
@@ -484,13 +401,12 @@ window.addEventListener('keydown', e => {
   if (k === ' '){ e.preventDefault(); if (!$('#btnToggle').disabled) send({type:'toggle'}); }
   else if (k === 's' && !$('#btnStop').disabled) send({type:'stop'});
   else if (k === 'x' && !$('#btnKill').disabled) send({type:'kill'});
-  else if (k === 'm' && !$('#btnMark').disabled){ send({type:'mark'}); toast('Symptôme marqué'); }
   else if (k === 'r') send({type:'recenter'});
 });
 
-function render(){ renderChips(); renderCards(); renderScene(); renderOptions(); renderSession(); }
-setInterval(() => { renderChips(); renderSession(); }, 1000);   // détection « hors ligne »
-renderJournal(); connect();
+function render(){ renderChips(); renderGallery(); renderScene(); renderOptions(); renderSession(); }
+setInterval(() => { renderChips(); renderSession(); }, 1000);
+connect();
 })();
 </script>
 </body>
