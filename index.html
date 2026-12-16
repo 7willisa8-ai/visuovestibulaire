@@ -2207,13 +2207,15 @@ sea: {
 /* ====================== STATION SPATIALE ====================== */
 space: {
   cat:'Environnements', name:'Station spatiale', tag:'Apesanteur · rotation',
-  info:'Module de station spatiale en apesanteur : le patient flotte, le module tourne lentement autour de lui (roulis, lacet, tangage ou culbute), objets en dérive, tous contenus dans le module. La Terre et les étoiles visibles par les hublots tournent selon un autre axe. Perte des repères haut / bas et conflit visuo-vestibulaire marqué ; bruit de fond continu (ventilation) réglable. Patient assis impérativement.',
+  info:'Module de station spatiale en apesanteur : le patient flotte, le module tourne lentement autour de lui (roulis, lacet, tangage ou culbute), objets en dérive, tous contenus dans le module. La Terre et les étoiles visibles par les hublots tournent selon un autre axe. Perte des repères haut / bas et conflit visuo-vestibulaire marqué ; bruit de fond continu (ventilation) réglable. Patient assis impérativement. Interaction : les objets qui dérivent vers le patient peuvent être repoussés doucement avec la main ou la manette ; ils repartent lentement, comme en apesanteur (réglable, ainsi que la fréquence des objets qui arrivent vers lui).',
   params:[
     {key:'rot', label:'Rotation de la station', unit:'°/s', min:0, max:20, step:0.5, value:3, levels:[1,2.5,4,7,11]},
     {key:'axis', label:'Axe de rotation', type:'select', value:'roll', options:[['roll','Roulis (autour du regard)'],['yaw','Lacet'],['pitch','Tangage'],['tumble','Culbute (axes combinés)']]},
     {key:'orbit', label:'Rotation de l’univers (Terre, étoiles)', unit:'°/s', min:0, max:10, step:0.5, value:1.5, levels:[0.5,1,2,3,5]},
     {key:'drift', label:'Flottement du patient', unit:'m', min:0, max:0.4, step:0.02, value:0.08, levels:[0.02,0.05,0.1,0.16,0.25]},
     {key:'objects', label:'Objets en apesanteur', unit:'', min:0, max:40, step:2, value:16, levels:[6,10,16,24,34], rebuild:true},
+    {key:'push', label:'Repousser les objets avec les mains', type:'select', value:'1', options:[['1','Oui'],['0','Non']]},
+    {key:'approach', label:'Objets qui viennent vers le patient', type:'select', value:'some', options:[['none','Jamais'],['some','De temps en temps'],['often','Souvent']]},
     {key:'noise', label:'Bruit de fond', type:'select', value:'white', options:[['white','Bruit blanc'],['pink','Bruit rose (plus doux)'],['brown','Bruit brun (grave, ventilation)'],['none','Aucun']]},
     {key:'noiseLvl', label:'Niveau du bruit de fond', unit:'', min:0, max:1, step:0.05, value:0.5},
   ],
@@ -2342,8 +2344,16 @@ space: {
     const AX = {roll:new THREE.Vector3(0,0,1), yaw:new THREE.Vector3(0,1,0), pitch:new THREE.Vector3(1,0,0), tumble:new THREE.Vector3(0.45,0.55,0.7).normalize()};
     const q = new THREE.Quaternion(), qo = new THREE.Quaternion(), X = new THREE.Vector3(1,0.15,0).normalize();
     let t = 0;
+    // repousser les objets avec les mains (apesanteur : poussée douce, l'objet repart lentement)
+    const _inv = new THREE.Matrix4(), _hl = new THREE.Vector3(), _hp = new THREE.Vector3();
+    const HANDS = [0,1].map(() => ({p:new THREE.Vector3(), palm:new THREE.Vector3(), v:new THREE.Vector3(), ok:false, e:null}));
+    const RAD = [0.17, 0.17, 0.1, 0.08, 0.11, 0.13];
+    let pushes = 0, nextApp = rand(6, 12);
     return {
-      root, background:new THREE.Color(0x000000), env:roomEnv(), exposure:0.9,
+      root, background:new THREE.Color(0x000000), env:roomEnv(), exposure:0.9, handsFree:true, _dbg:() => ({objs, HANDS, hl:_hl, pushes}),
+      hud(){ return p.push === '1' ? `objets repoussés : ${pushes}` : ''; },
+      live(){ return p.push === '1' ? `Objets repoussés : ${pushes}` : ''; },
+      onStart(){ pushes = 0; nextApp = rand(5, 9); },
       update(dt,k){
         t += dt;
         q.setFromAxisAngle(AX[p.axis] || AX.roll, deg(p.rot)*k*dt); mod.quaternion.premultiply(q);
@@ -2351,10 +2361,30 @@ space: {
         earth.rotation.x += (0.004 + deg(p.orbit)*0.25*k)*dt; clouds.rotation.x += (0.005 + deg(p.orbit)*0.27*k)*dt;
         const dr = p.drift*k; mod.position.set(dr*Math.sin(t*0.31), EYE + dr*Math.sin(t*0.23 + 1.3), dr*0.8*Math.sin(t*0.17 + 2.1));
         const kk = 0.25 + 0.75*k;
+        // tête et mains dans le repère du module
+        mod.updateMatrix(); _inv.copy(mod.matrix).invert();
+        camera.getWorldPosition(_hl); world.worldToLocal(_hl); _hl.applyMatrix4(_inv);
+        IN.eff.forEach((e, i) => { const H = HANDS[i]; if (!e.active || e.kind === 'mouse' || p.push === '0'){ H.ok = false; return; }
+          _hp.copy(e.tip).applyMatrix4(_inv); if (H.ok) H.v.subVectors(_hp, H.p).divideScalar(Math.max(dt, 1e-3)); else H.v.set(0,0,0);
+          H.p.copy(_hp); H.palm.copy(e.palm).applyMatrix4(_inv); H.ok = true; H.e = e; });
+        // de temps en temps, un objet dérive vers le patient (vers le buste)
+        if (p.approach !== 'none' && S.state === 'running'){ nextApp -= dt; if (nextApp <= 0){ nextApp = p.approach === 'often' ? rand(4, 8) : rand(10, 18);
+          const c = objs.filter(o => { const d = Math.hypot(o.x - _hl.x, o.y - _hl.y, o.z - _hl.z); return d > 1 && d < 3.5 && !(o.pushT > 0); });
+          if (c.length){ const o = pick(c), dx = _hl.x - o.x + rand(-0.12, 0.12), dy = _hl.y - 0.25 - o.y + rand(-0.08, 0.08), dz = _hl.z - o.z, d = Math.hypot(dx, dy, dz), sp = rand(0.08, 0.11); o.vx = dx/d*sp; o.vy = dy/d*sp; o.vz = dz/d*sp; } } }
         for (const o of objs){ o.x += o.vx*dt*kk; o.y += o.vy*dt*kk; o.z += o.vz*dt*kk; o.rx += o.wx*dt*kk; o.ry += o.wy*dt*kk; o.rz += o.wz*dt*kk;
           confine(o, 0.7, 1.1, Z0+0.6, Z1-0.6);
-          const dd = Math.hypot(o.x, o.y, o.z); if (dd < 0.45 && dd > 1e-3){ o.vx += o.x/dd*0.02; o.vy += o.y/dd*0.02; o.vz += o.z/dd*0.02; }
-          const sp = Math.hypot(o.vx, o.vy, o.vz); if (sp > 0.12){ o.vx *= 0.12/sp; o.vy *= 0.12/sp; o.vz *= 0.12/sp; } }
+          if (o.cool > 0) o.cool -= dt; if (o.pushT > 0) o.pushT -= dt;
+          // contact main / objet : poussée douce dans le sens du geste
+          for (const H of HANDS){ if (!H.ok || o.cool > 0) continue;
+            for (const pt of [H.p, H.palm]){ const dx = o.x - pt.x, dy = o.y - pt.y, dz = o.z - pt.z, d = Math.hypot(dx, dy, dz); if (d > RAD[o.k] + 0.04) continue;
+              const nx = d > 1e-3 ? dx/d : 0, ny = d > 1e-3 ? dy/d : 0, nz = d > 1e-3 ? dz/d : -1, hs = Math.max(0, H.v.x*nx + H.v.y*ny + H.v.z*nz), sp = clamp(0.18 + hs*0.5, 0.18, 0.45);
+              o.vx = nx*sp + H.v.x*0.15; o.vy = ny*sp + H.v.y*0.15; o.vz = nz*sp + H.v.z*0.15; o.wx += rand(-1, 1); o.wy += rand(-1, 1); o.wz += rand(-1, 1);
+              o.pushT = 3; o.cool = 0.6; pushes++; pulse(H.e, 0.35, 40); blip(200, {to:130, dur:0.2, gain:0.1}); break; } }
+          // évite qu'un objet non repoussé ne traverse la tête : légère déviation
+          const hx = o.x - _hl.x, hy = o.y - _hl.y, hz = o.z - _hl.z, dh = Math.hypot(hx, hy, hz); if (dh < 0.3 && dh > 1e-3){ const a = 0.6*dt; o.vx += hx/dh*a; o.vy += hy/dh*a; o.vz += hz/dh*a; }
+          // freinage très progressif après une poussée, jusqu'à la dérive habituelle
+          const sp = Math.hypot(o.vx, o.vy, o.vz); if (sp > 0.5){ o.vx *= 0.5/sp; o.vy *= 0.5/sp; o.vz *= 0.5/sp; } else if (sp > 0.12){ const f = 1 - (o.pushT > 0 ? 0.15 : 0.5)*dt; o.vx *= f; o.vy *= f; o.vz *= f; }
+          const ws = Math.hypot(o.wx, o.wy, o.wz); if (ws > 0.6){ const f = 1 - 0.3*dt; o.wx *= f; o.wy *= f; o.wz *= f; } }
         objMeshes.forEach((sc,kI) => { sc.list.forEach((o,i) => sc.set(i,o)); sc.flush(); });
         drops.forEach((o,i) => { o.x += o.vx*dt*kk; o.y += o.vy*dt*kk; o.z += o.vz*dt*kk; confine(o, 0.75, 1.2, -6.2, 3.2); const w = 1 + 0.12*Math.sin(t*3 + o.ph); o.sx = o.s*w; o.sy = o.s/w; o.sz = o.s; dropSc.set(i,o); }); dropSc.flush();
       },
@@ -3614,7 +3644,7 @@ const SAY = {
   crowd: 'Vous êtes dans une gare animée. Observez la foule autour de vous, sans mouvement de tête brusque.',
   room: 'La pièce va s’incliner. Restez bien assis, gardez la tête droite et signalez tout malaise.',
   sea: 'Vous êtes sur le pont d’un bateau. Regardez l’horizon et restez bien assis.',
-  space: 'Vous flottez dans une station spatiale. Regardez autour de vous calmement, sans mouvement brusque.',
+  space: p => 'Vous flottez dans une station spatiale. Regardez autour de vous calmement, sans mouvement brusque.' + (p.push === '1' ? ' Si un objet arrive vers vous, repoussez-le doucement avec la main.' : ''),
   board: p => ({speed:'Touchez le plus vite possible chaque bouton qui s’allume.', react:'Gardez la main prête. Touchez chaque bouton dès qu’il s’allume.', gonogo:'Touchez les boutons verts. Ne touchez pas les boutons rouges.', periph:'Lisez à voix haute la lettre au centre, et touchez les boutons qui s’allument autour.'}[p.mode] || '') + handSay(p),
   catchball: p => ({catch:'Attrapez les balles qui arrivent vers vous.', hit:'Frappez les balles pour les renvoyer.', color:'Attrapez les balles bleues avec la main gauche, et les rouges avec la main droite.'}[p.mode] || '') + handSay(p),
   track: p => 'Gardez le bout du doigt sur la boule lumineuse et suivez-la.' + handSay(p),
@@ -3853,7 +3883,7 @@ for (const i of [0,1]){
   const e = IN.eff[i], c = renderer.xr.getController(i);
   c.addEventListener('connected', ev => { e.src = ev.data; e.side = ev.data.handedness === 'left' ? 'left' : 'right'; e.kind = ev.data.hand ? 'hand' : 'controller'; });
   c.addEventListener('disconnected', () => { e.src = null; e.kind = 'none'; e.active = false; });
-  c.addEventListener('selectstart', () => { e.select = true; e.edge = true; if (!(inst && inst.interactive)) togglePause(); });
+  c.addEventListener('selectstart', () => { e.select = true; e.edge = true; if (!(inst && (inst.interactive || inst.handsFree))) togglePause(); });
   c.addEventListener('selectend', () => { e.select = false; e.release = true; });
   c.addEventListener('squeezestart', () => { if (inst && inst.interactive) togglePause(); else stopSession('Arrêt (manette)'); });
   const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-1)]);
