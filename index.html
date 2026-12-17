@@ -4602,9 +4602,9 @@ const OPTI_PRE = ['Hé, c’est Opti !', 'Bip ! Message d’Opti :', 'Opti à l�
 const OPTI_POST = ['C’est l’orthoptiste qui l’a dit !', 'Ordre du chef !', 'Je ne fais que transmettre.', 'Vous gérez !', 'Facile pour vous.', 'Promis, c’est pour la bonne cause.', 'Mes circuits croient en vous.', 'Je reste dans le coin.'];
 let optiRaw = false, optiLastPre = '', optiLastPost = '';
 function optiWrap(text){
-  if (optiRaw || G.tone === 'sober' || !G.guide || S.state === 'idle' || text.split(/\s+/).length < 4 || /attention|limite|assis|d[ée]placez|danger|arr[êe]tez/i.test(text)) return text;
+  if (optiRaw || G.tone === 'sober' || !G.guide || S.state === 'idle' || text.split(/\s+/).length < 4 || /attention|limite de la zone|ne vous d[ée]placez pas|danger|arr[êe]tez/i.test(text)) return text;
   let a; do { a = pick(OPTI_PRE); } while (a === optiLastPre); optiLastPre = a;
-  let b = ''; if (Math.random() < 0.55){ do { b = pick(OPTI_POST); } while (b === optiLastPost); optiLastPost = b; }
+  let b = ''; if (Math.random() < 0.6){ const sc = OPTI_SC[current], pool = sc && sc[2] && Math.random() < 0.5 ? sc[2] : OPTI_POST; let k = 0; do { b = pick(pool); } while (b === optiLastPost && ++k < 6); optiLastPost = b; }
   return a + ' ' + text + (b ? ' ' + b : ''); }
 function consigne(text, title){ if (!text) return; text = optiWrap(text); SAYQ.n++; SAYQ.text = text; SAYQ.until = G.voice ? performance.now() + (1 + text.split(/\s+/).length*0.38)*1000 : 0; GUIDE.onConsigne(); speakText(text); if (window.VV && window.VV.RC) window.VV.RC.push(); }
 function sayScene(hello){ const t = sceneSay(current); optiRaw = !!hello; consigne(hello && G.guide && t ? optiHello() + ' ' + t : t); optiRaw = false; }
@@ -4673,7 +4673,7 @@ function startSession(delay=0){
   ADAPT.win = []; HAND.req = 'right'; NOTE.until = 0; GUIDE.markStart(); sayScene(true);
 }
 function togglePause(){
-  if (S.state === 'idle') startSession(); else if (S.state === 'stopping'){ killSession(); startSession(); } else if (S.state === 'running') S.state = 'paused'; else if (S.state === 'paused') S.state = 'running'; else if (S.state === 'countdown'){ S.state = 'running'; recenterIn = 2; }
+  if (S.state === 'idle') startSession(); else if (S.state === 'stopping'){ killSession(); startSession(); } else if (S.state === 'running'){ S.state = 'paused'; optiPause(true); } else if (S.state === 'paused'){ S.state = 'running'; optiPause(false); } else if (S.state === 'countdown'){ S.state = 'running'; recenterIn = 2; }
   refreshButtons();
 }
 function stopSession(reason='Arrêt progressif'){ if (S.state === 'idle' || S.state === 'stopping') return; if (S.state === 'countdown'){ S.state = 'idle'; refreshButtons(); return; } S.reason = reason; S.state = 'stopping'; refreshButtons(); }
@@ -4701,10 +4701,55 @@ const OPTI_FUN = {
     'Terminé ! Niveau de réussite : excellent. Niveau de modestie du robot : très bas. Ne bougez pas, votre orthoptiste va venir vous voir.'],
   stop:['Oh, on s’arrête ici ! Tout va bien, restez tranquille et ne bougez pas, votre orthoptiste arrive.',
     'Petite pause imprévue ! Restez bien en place, votre orthoptiste arrive. Moi, je garde la position, je suis très doué pour ça.'] };
-function optiHello(){ optiN++; if (G.tone !== 'sober') return pick(optiN === 1 ? OPTI_FUN.hello1 : OPTI_FUN.hello); return optiN === 1 ? pick(['Bonjour, c’est Opti ! Je vais vous guider pendant les exercices.', 'Salut, c’est Opti ! Je vais vous guider tout au long de l’exercice.'])
+/* --- répliques d’Opti propres à chaque exercice : [accueil], [fin], [petites phrases en cours] --- */
+const OPTI_SC = {
+  reef:[['Bienvenue sous l’eau ! Pas de panique, je suis étanche. Enfin, je crois.', 'Plongée en cours ! Regardez les poissons : eux, ils ne font pas d’exercices.'], ['Remontée en surface ! Les poissons vous saluent.'], ['Bloup bloup.', 'Les poissons vous trouvent très doué.']],
+  forest:[['Balade en forêt ! J’ai mis mes plus belles chaussures. Ah non, je n’ai pas de pieds.', 'Bienvenue dans la forêt ! Ici même les arbres sont détendus.'], ['Fin de la promenade ! Les écureuils sont fiers de vous.'], ['Gare aux racines… virtuelles.', 'Ça sent bon le sapin numérique.']],
+  drum:[['Bienvenue dans le tambour ! Ça tourne, mais vous, vous restez zen.', 'Tambour activé ! Moi, ça me donne le tournis. Vous, vous êtes plus fort que moi.'], ['Le tambour s’arrête ! Moi, j’ai encore les antennes qui tournent.'], ['Ça tourne, ça tourne…', 'Restez zen, c’est le décor qui fait le malin.']],
+  stars:[['Décollage pour les étoiles ! Attachez votre ceinture imaginaire.', 'Champ d’étoiles en approche ! Moi, je compte les étoiles. J’en suis à trois.'], ['Atterrissage réussi, capitaine !'], ['Vitesse lumière… ou presque.', 'Les étoiles défilent, vous, vous assurez.']],
+  periph:[['Flux périphérique ! Regardez au centre, je surveille les bords.', 'Le décor va bouger sur les côtés. Le centre, c’est votre royaume.'], ['Les bords se calment, mission terminée !'], ['Le centre, toujours le centre !', 'Les côtés s’agitent, pas vous.']],
+  depth:[['Premier plan stable ! Le décor bouge, vous, vous êtes un roc.', 'Fixez le premier plan, le fond fait son cinéma.'], ['Bravo, aussi stable qu’un robot bien vissé !'], ['Solide comme un roc.', 'Le fond s’agite, vous, vous restez cool.']],
+  train:[['En voiture ! Ici votre contrôleur Opti, aucun billet à présenter.', 'Tchou tchou ! Bienvenue à bord de l’Opti Express, voyage gratuit et sans retard.'], ['Terminus, tout le monde descend ! Enfin… restez bien assis quand même.'], ['Prochain arrêt : la réussite !', 'Le contrôleur Opti vous salue.']],
+  drive:[['Au volant ! Pas d’inquiétude, c’est moi le GPS.', 'Ceinture bouclée ? Moteur virtuel démarré, c’est parti !'], ['Vous êtes arrivé à destination ! Et sans contravention.'], ['Recalcul de l’itinéraire… non, je plaisante.', 'Vous conduisez mieux que mon cousin aspirateur.']],
+  escalator:[['Escalator du métro ! Tenez la rampe… virtuelle.', 'Bienvenue dans le métro ! Aujourd’hui, l’escalator fonctionne, c’est un miracle.'], ['Fin de l’escalator ! Sortie côté réussite.'], ['Ça monte, ça monte !', 'Prochaine station : bravo.']],
+  market:[['Allée du supermarché ! Aujourd’hui, promotion sur les bons résultats.', 'Bienvenue au supermarché Opti ! Pas besoin de liste de courses.'], ['Passage en caisse terminé ! Ticket de réussite imprimé.'], ['Rayon des champions, allée trois.', 'Pas de chariot, pas de bouchon : parfait.']],
+  crowd:[['Hall de gare ! Plein de monde, mais vous êtes ma personne préférée.', 'Bienvenue à la gare ! Ne cherchez pas votre train, il vous attend.'], ['Le train est parti, et vous avez réussi !'], ['Pardon, pardon, je passe…', 'La foule s’agite, vous, vous gérez.']],
+  room:[['Pièce basculante ! Ce n’est pas vous, c’est la pièce qui fait des siennes.', 'Bienvenue dans la pièce qui penche ! L’architecte était un peu fatigué.'], ['La pièce se remet droite. Vous, vous l’étiez déjà !'], ['Tout penche, sauf votre talent.', 'Ce n’est pas vous, c’est la pièce.']],
+  sea:[['Bienvenue sur le pont ! Capitaine Opti à la barre.', 'Ahoy, matelot ! Aujourd’hui, la mer est un peu taquine.'], ['Terre en vue ! Fin de la traversée, matelot.'], ['Tenez bon, moussaillon !', 'Le capitaine est fier de son équipage.']],
+  space:[['Station spatiale en vue ! Ici la station Opti, nous n’avons aucun problème.', 'Apesanteur activée ! Moi, je flotte dans ma bulle depuis des années.'], ['Retour sur Terre ! La mission spatiale est un succès.'], ['Ici la station Opti, tout va bien à bord.', 'Un objet flotte vers vous ? Un petit geste et hop, en orbite.']],
+  board:[['Tableau de réaction ! Mes réflexes vont à la vitesse de la lumière. Voyons les vôtres.', 'Prêt pour le tableau ? Les boutons ne vont pas se toucher tout seuls.'], ['Fin du tableau ! Réflexes de ninja confirmés.'], ['Vite, vite !', 'Quels réflexes !']],
+  catchball:[['Interception de balles ! Moi, je n’ai pas de mains, alors je compte sur vous.', 'Les balles arrivent ! Vous êtes le gardien de but officiel.'], ['Plus aucune balle ne vous échappe !'], ['Les balles n’ont aucune chance.', 'Gardien de but en forme !']],
+  track:[['Poursuite ! La cible est rapide, mais vous l’êtes encore plus.', 'Suivez la cible, ne la laissez pas filer.'], ['Cible rattrapée, bravo !'], ['Ne la lâchez pas !', 'Elle court, elle court…']],
+  saccade:[['Saccades et pointage ! Vos yeux vont faire du sport, les miens sont des LED.', 'Échauffement des yeux ! À gauche, à droite, hop.'], ['Séance de sport des yeux terminée !'], ['Hop, hop, hop !', 'Vos yeux sont des athlètes.']],
+  depthreach:[['Profondeur et préhension ! Près, loin, vous allez tout attraper.', 'Attrapez ce qui est loin, attrapez ce qui est près : simple, non ?'], ['Tout est attrapé, bravo !'], ['Ni trop près, ni trop loin.', 'Belle prise !']],
+  trail:[['Trail Making en 3D ! Je sais compter jusqu’à l’infini, mais restons raisonnables.', 'Reliez les points dans l’ordre, comme un grand jeu de piste.'], ['Parcours terminé ! Tous les points sont reliés.'], ['Le suivant, le suivant !', 'Dans l’ordre, toujours dans l’ordre.']],
+  cancel:[['Barrage visuel ! Chassez les cibles, je compte les points.', 'Chasse aux cibles ouverte ! Aucune ne doit vous échapper.'], ['Barrage terminé ! Aucune cible n’a survécu.'], ['Encore quelques-unes !', 'Elles ne savent plus où se cacher.']],
+  tracepath:[['Tracé de parcours ! Restez sur la route, je fais le GPS.', 'Suivez le chemin, comme sur une piste de course.'], ['Parcours tracé comme un pro !'], ['Toujours sur la ligne !', 'Joli coup de pinceau.']],
+  sort:[['Saisir et ranger ! Enfin quelqu’un pour faire le ménage.', 'Mission rangement ! Chaque objet a sa maison.'], ['Tout est rangé ! Ma maman robot serait fière.'], ['À sa place, à sa place !', 'Quel sens du rangement !']],
+  targets:[['Cibles à viser ! Mode tireur d’élite activé.', 'Visez juste, les cibles n’attendent que vous.'], ['Toutes les cibles sont touchées !'], ['En plein dans le mille !']],
+  svv:[['Verticale subjective ! Dites-moi ce qui est droit. Moi, je suis toujours droit, je suis un robot.', 'On cherche la verticale ! Comme un fil à plomb, mais en plus joli.'], ['Verticale mesurée, tout est d’aplomb !'], ['Bien droit, comme un i.']],
+  dva:[['Acuité dynamique ! Lisez les lettres, moi je les connais toutes par cœur.', 'Un carton, des lettres, et votre tête qui bouge : le trio gagnant.'], ['Lettres lues, test terminé !'], ['Les yeux sur le carton !']],
+  posture:[['Stabilité posturale ! Pensez à un arbre bien enraciné. Ou à moi, bien vissé.', 'Équilibre en vue ! Soyez une montagne, je serai un caillou.'], ['Équilibre mesuré, vous êtes un roc !'], ['Stable comme une montagne.']],
+  ppc:[['Point de convergence ! La cible va venir dire bonjour à votre nez.', 'La cible approche, vos yeux font équipe.'], ['La cible est rentrée chez elle, test terminé !'], ['Tout près du nez !']],
+  fusion:[['Amplitudes de fusion ! Gardez une seule image : c’est votre super-pouvoir.', 'Fusion en cours ! Deux yeux, une image, zéro explosion.'], ['Fusion terminée, et sans explosion !'], ['Une image, une seule !']],
+  vfac:[['Stéréoscopie ! Les cercles vont sortir de l’image, comme au cinéma en relief.', 'Séance en trois dimensions ! Le pop-corn est virtuel aussi.'], ['Fin de la séance en relief ! Pas besoin de rendre les lunettes.'], ['Ça sort de l’écran !']],
+  brock:[['Cordon de Brock ! Des perles sur un fil, et vous au bout. Joli collier.', 'Un fil, des perles, vos yeux : l’atelier bijoux est ouvert.'], ['Collier terminé, perles validées !'], ['Perle suivante !']],
+  maddox:[['Baguette de Maddox ! Un point et une raie rouge : c’est presque de l’art moderne.', 'Un point, une raie, et vous au milieu. Ça va être beau.'], ['Raie rouge rangée, mesure terminée !'], ['Pile sur le point !']],
+  hess:[['Écran de Hess ! Du rouge et du vert, comme un sapin de Noël.', 'Rouge, vert, pointez : on dessine ensemble.'], ['Schéma terminé ! Votre orthoptiste va adorer le dessin.'], ['Croix verte sur point rouge !']],
+  jpe:[['Repositionnement de la tête ! Votre cou va jouer à cache-cache avec la position de départ.', 'On teste votre boussole intérieure !'], ['Votre tête retrouve toujours son chemin, test terminé !'], ['Retour à la maison, la tête !']],
+  salle:[['Bienvenue dans la salle d’exercices ! Moi, je reste dans ma bulle, vous, vous bougez.', 'La salle est à vous ! Je vous guide d’un poste à l’autre.'], ['Fin de la séance dans la salle ! Rangez vos baskets virtuelles.'], ['Direction le repère vert !', 'Quel athlète !']],
+};
+const OPTI_PAUSE = ['Petite pause ! J’en profite pour recharger mes batteries. Restez tranquillement installé.', 'Pause ! Respirez calmement, moi je fais semblant de respirer.', 'On souffle un peu. Restez bien installé, je ne bouge pas non plus.', 'Pause technique ! Profitez-en pour cligner des yeux, moi je cligne des LED.', 'Pause ! Je vais en profiter pour astiquer mon antenne. Restez tranquille.'];
+const OPTI_RESUME = ['C’est reparti !', 'Pause terminée, on reprend !', 'Batteries rechargées, on continue !', 'Et hop, on y retourne !', 'Antenne astiquée, on reprend !'];
+function optiPause(on){ if (!G.voice) return; optiRaw = true; consigne(G.tone === 'sober' ? (on ? 'Pause. Restez tranquillement installé.' : 'On reprend.') : pick(on ? OPTI_PAUSE : OPTI_RESUME)); optiRaw = false; }
+function optiHello(){ optiN++; if (G.tone !== 'sober'){ const sc = OPTI_SC[current];
+    if (sc) return optiN === 1 ? 'Bip bip ! Bonjour, humain ! Ici Opti, votre robot guide. ' + pick(sc[0]) : (Math.random() < 0.75 ? pick(sc[0]) : pick(OPTI_FUN.hello));
+    return pick(optiN === 1 ? OPTI_FUN.hello1 : OPTI_FUN.hello); } return optiN === 1 ? pick(['Bonjour, c’est Opti ! Je vais vous guider pendant les exercices.', 'Salut, c’est Opti ! Je vais vous guider tout au long de l’exercice.'])
   : pick(['C’est encore Opti, on continue ensemble.', 'Opti est de retour ! Je vous guide.', 'On passe à la suite, je suis là pour vous guider.']); }
 function optiEnd(res, reason){
-  if (G.tone !== 'sober') return pick(reason === 'Arrêt immédiat' ? OPTI_FUN.stop : res ? OPTI_FUN.endRes : OPTI_FUN.end);
+  if (G.tone !== 'sober'){ const sc = OPTI_SC[current];
+    if (sc && reason !== 'Arrêt immédiat' && Math.random() < 0.8) return pick(sc[1]) + ' ' + (res ? pick(['Ne bougez pas, votre orthoptiste va vous communiquer les résultats.', 'Restez bien en place, votre orthoptiste va vous donner vos résultats.']) : pick(['Ne bougez pas, votre orthoptiste va venir vous voir.', 'Restez bien en place et attendez votre orthoptiste.']));
+    return pick(reason === 'Arrêt immédiat' ? OPTI_FUN.stop : res ? OPTI_FUN.endRes : OPTI_FUN.end); }
   if (reason === 'Arrêt immédiat') return pick(['On s’arrête là. Ne bougez pas, votre orthoptiste arrive.', 'L’exercice est interrompu. Restez bien en place, votre orthoptiste va s’occuper de vous.']);
   const bravo = pick(['Bien joué !', 'Bravo !', 'Beau travail !', 'Très bien !']);
   return res ? pick([`L’exercice est terminé. ${bravo} Ne bougez pas, votre orthoptiste va vous communiquer les résultats.`, `C’est fini, ${bravo.toLowerCase().replace(' !', '')} ! Restez bien en place, votre orthoptiste va vous donner vos résultats.`])
