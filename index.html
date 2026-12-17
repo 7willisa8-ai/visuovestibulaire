@@ -123,6 +123,7 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
   </div>
   <label class="check"><input type="checkbox" id="optVoice" checked> Consignes dites à voix haute (exercices et tests)</label>
   <label class="check"><input type="checkbox" id="optGuide" checked> Personnage guide (Opti) pendant les consignes vocales</label>
+  <label class="check"><input type="checkbox" id="optCoach" checked> Opti encourage pendant les exercices œil-main</label>
   <label>Ton d’Opti <select id="optTone"><option value="fun">Drôle (petit robot farceur)</option><option value="sober">Sobre</option></select></label>
   <label class="check"><input type="checkbox" id="optAdapt"> Progression automatique (exercices œil-main)</label>
   <div class="btns">
@@ -275,7 +276,7 @@ const rand = (a,b) => a + Math.random()*(b-a);
 const pick = a => a[(Math.random()*a.length)|0];
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 
-const G = {voice:true, guide:true, tone:'fun', adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
+const G = {voice:true, guide:true, tone:'fun', coach:true, adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
 try{ const q = localStorage.getItem('vv-quality'); if (q) G.quality = q; }catch(e){}
 const HIGH = () => G.quality === 'high';
 
@@ -4643,8 +4644,35 @@ function showResult(){
 /* --- mains alternées et progression automatique --- */
 const ADAPT = {win:[]};
 function nearestLevel(){ const d = SCENES[current].params.find(x => x.levels && !x.rebuild); if (!d) return 1; const v = Number(P[current][d.key]); let bi = 0, bd = 1e9; d.levels.forEach((L,i) => { const dd = Math.abs(L - v); if (dd < bd){ bd = dd; bi = i; } }); return bi; }
+/* --- Opti « coach » pendant les exercices œil-main : félicite les séries, encourage après plusieurs échecs, annonce les changements de niveau --- */
+const COACH = {
+  st:0, ms:0, n:0, last:-1e9, done:{}, stDone:0,
+  reset(){ this.st = 0; this.ms = 0; this.n = 0; this.last = -1e9; this.done = {}; this.stDone = 0; },
+  on(){ const sc = SCENES[current]; return G.voice && G.coach && S.state === 'running' && sc && (sc.cat === 'Coordination œil-main' || current === 'salle' || current === 'targets'); },
+  say(kind, n, force){ if (!this.on()) return; const now = performance.now(); if (!force && (now - this.last < 9000 || sayBusy())) return;
+    const L = (G.tone === 'sober' ? COACH_SOBER : COACH_FUN)[kind]; if (!L) return; this.last = now;
+    optiRaw = true; consigne(pick(L).replace(/\{n\}/g, n)); optiRaw = false; return true; },
+  hit(ok){ if (!this.on()) return;
+    // si Opti est déjà en train de parler, la félicitation est retentée au coup suivant (rien n’est perdu)
+    if (ok){ this.n++; const back = this.ms >= 3; this.ms = 0; this.st++;
+      if (back && this.say('comeback')) return;
+      const sT = [5, 10, 15, 20, 30, 40, 50].filter(t => t <= this.st && t > this.stDone).pop(); if (sT && this.say('streak', this.st)){ this.stDone = sT; return; }
+      const tT = [10, 25, 50, 75, 100, 150].filter(t => t <= this.n && !this.done[t]).pop(); if (tT && this.say('total', this.n)){ [10, 25, 50, 75, 100, 150].forEach(t => { if (t <= this.n) this.done[t] = 1; }); } }
+    else { this.st = 0; this.stDone = 0; this.ms++; if (this.ms === 3) this.say('miss', 0, true); else if (this.ms === 6) this.say('miss2', 0, true); } } };
+const COACH_FUN = {
+  streak:['{n} d’affilée ! Mes capteurs n’en reviennent pas.', '{n} sans faute ! Je commence à me sentir inutile.', 'Série de {n} ! Vous êtes sûr de ne pas être un robot ?', '{n} de suite ! Je mets à jour mon tableau des records.', 'Et de {n} ! Vos mains vont plus vite que mon processeur.'],
+  total:['Déjà {n} réussites ! On applaudit. Enfin moi, je bipe.', '{n} au compteur ! Mon compteur commence à chauffer.', 'Cap des {n} franchi ! Eau gazeuse virtuelle pour tout le monde.'],
+  miss:['Ce n’est rien ! Moi aussi je rate des choses. Mes clés, par exemple. Je n’ai pas de poches.', 'Prenez votre temps, la cible ne va pas s’enfuir. Enfin… un peu, si.', 'Respirez, visez, touchez. Comme moi, mais avec des bras.', 'Pas de panique ! Les cibles sont juste un peu timides aujourd’hui.', 'On se concentre tranquillement, et ça va revenir. Je crois en vous !'],
+  miss2:['On ne lâche rien ! Je signale à l’orthoptiste que les cibles trichent.', 'Toujours motivé ? Moi oui ! Les plus grands champions ratent aussi, et après ils gagnent.', 'Doucement, sans se presser : la précision d’abord, la vitesse viendra toute seule.'],
+  comeback:['Et voilà ! Le retour du champion !', 'Touché ! Je savais que ça allait revenir.', 'Ah, voilà qui est mieux ! Mes LED sont soulagées.'],
+  up:['Niveau supérieur ! Ça va aller un peu plus vite, vous êtes prêt.', 'Promotion ! On passe au niveau au-dessus. Je suis fier de vous, et c’est rare chez un robot.'],
+  down:['On lève un peu le pied, pour mieux repartir.', 'Je ralentis un peu le rythme. Pour vous… et un peu pour moi aussi.'] };
+const COACH_SOBER = {
+  streak:['{n} réussites d’affilée, très bien.'], total:['{n} réussites.'], miss:['Prenez votre temps, concentrez-vous.'], miss2:['Continuez calmement, la précision d’abord.'],
+  comeback:['Très bien.'], up:['Niveau supérieur.'], down:['On ralentit un peu le rythme.'] };
 function taskEvent(ok){
   if (S.state !== 'running') return;
+  COACH.hit(ok);
   if (P[current] && P[current].hand === 'alt') HAND.req = HAND.req === 'left' ? 'right' : 'left';
   if (!G.adapt) return;
   ADAPT.win.push(ok ? 1 : 0); if (ADAPT.win.length > 10) ADAPT.win.shift();
@@ -4655,7 +4683,7 @@ function adaptLevel(dir){
   const cur = activeLevel >= 0 ? activeLevel : nearestLevel(), nl = clamp(cur + dir, 0, 4); if (nl === cur) return;
   for (const d of lv){ P[current][d.key] = d.levels[nl]; if (inst && inst.onParam) inst.onParam(d.key); }
   activeLevel = nl; renderLevels(); renderParams(); updateWarn();
-  blip(dir > 0 ? 660 : 520, {to:dir > 0 ? 990 : 390, dur:0.25, gain:0.15});
+  blip(dir > 0 ? 660 : 520, {to:dir > 0 ? 990 : 390, dur:0.25, gain:0.15}); COACH.say(dir > 0 ? 'up' : 'down', 0, true);
   if (window.VV && window.VV.RC) window.VV.RC.push();
 }
 
@@ -4670,7 +4698,7 @@ function startSession(delay=0){
   if (S.state !== 'idle') return; ensureAudio();
   Object.assign(S, {elapsed:0, marks:[], startedAt:new Date(), reason:'', cd:delay, state: delay > 0 ? 'countdown' : 'running'});
   HT.peak = 0; HT.sum = 0; HT.time = 0; HT.base = HT.yawAcc; if (inst && inst.onStart) inst.onStart(); refreshButtons();
-  ADAPT.win = []; HAND.req = 'right'; NOTE.until = 0; GUIDE.markStart(); sayScene(true);
+  ADAPT.win = []; HAND.req = 'right'; NOTE.until = 0; COACH.reset(); GUIDE.markStart(); sayScene(true);
 }
 function togglePause(){
   if (S.state === 'idle') startSession(); else if (S.state === 'stopping'){ killSession(); startSession(); } else if (S.state === 'running'){ S.state = 'paused'; optiPause(true); } else if (S.state === 'paused'){ S.state = 'running'; optiPause(false); } else if (S.state === 'countdown'){ S.state = 'running'; recenterIn = 2; }
@@ -4853,6 +4881,7 @@ $('#optMetro').onchange = e => { G.metro = e.target.value; ensureAudio(); };
 $('#optHud').onchange = e => G.hud = e.target.checked;
 $('#optGuide').onchange = e => { G.guide = e.target.checked; };
 $('#optTone').onchange = e => { G.tone = e.target.value; };
+$('#optCoach').onchange = e => { G.coach = e.target.checked; };
 $('#optVoice').onchange = e => { G.voice = e.target.checked; if (!G.voice) try{ speechSynthesis.cancel(); }catch(err){} };
 $('#optAdapt').onchange = e => { G.adapt = e.target.checked; ADAPT.win = []; };
 $('#optAuto').onchange = e => G.auto = e.target.checked;
@@ -5110,7 +5139,7 @@ const RC = (() => {
 
   const GMAP = { fix:['#optFix','change'], fixLetters:['#optFixLetters','change',1], mask:['#optMask','change'], maskDeg:['#optMaskDeg','input'], hemi:['#optHemi','change'],
     gain:['#optGain','input'], vol:['#optVol','input'], metro:['#optMetro','change'], duration:['#optDur','change'], delay:['#optDelay','change'],
-    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1], voice:['#optVoice','change',1], guide:['#optGuide','change',1], tone:['#optTone','change'], adapt:['#optAdapt','change',1] };
+    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1], voice:['#optVoice','change',1], guide:['#optGuide','change',1], tone:['#optTone','change'], coach:['#optCoach','change',1], adapt:['#optAdapt','change',1] };
 
   function catalog(){
     const scenes = {};
