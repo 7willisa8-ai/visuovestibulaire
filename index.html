@@ -3704,8 +3704,8 @@ fusion: {
         if (anyPress() && (T.ph === 'up' || T.ph === 'down')){ press(); return; }
         const S2 = steps(), max = S2[S2.length - 1];
         if (T.ph === 'up'){
-          if (p.method === 'steps'){ if (T.si < 0 || T.t >= p.dwell){ T.t = 0; T.si++; if (T.si >= S2.length){ const r = cur(); r.br = null; r.max = true; T.ph = 'down'; T.si = S2.length - 1; return; } T.P = S2[T.si]; blip(420, {dur:0.03, gain:0.05}); } }
-          else { T.P = Math.min(max, T.P + p.rate*dt*(S2 === STEPS_V ? 0.4 : 1)); if (T.P >= max){ const r = cur(); r.br = null; r.max = true; T.ph = 'down'; } }
+          if (p.method === 'steps'){ if (T.si < 0 || T.t >= p.dwell){ T.t = 0; T.si++; if (T.si >= S2.length){ const r = cur(); r.br = max; r.rec = null; r.max = true; T.P = 0; blip(660, {to:990, dur:0.2, gain:0.1}); nextDir(); return; } T.P = S2[T.si]; blip(420, {dur:0.03, gain:0.05}); } }
+          else { T.P = Math.min(max, T.P + p.rate*dt*(S2 === STEPS_V ? 0.4 : 1)); if (T.P >= max){ const r = cur(); r.br = max; r.rec = null; r.max = true; T.P = 0; blip(660, {to:990, dur:0.2, gain:0.1}); nextDir(); } }
         } else if (T.ph === 'down'){
           if (p.method === 'steps'){ if (T.t >= p.dwell){ T.t = 0; T.si--; if (T.si < 0){ T.P = 0; cur().rec = 0; nextDir(); return; } T.P = S2[T.si]; blip(420, {dur:0.03, gain:0.05}); } }
           else { T.P = Math.max(0, T.P - p.rate*dt*(S2 === STEPS_V ? 0.4 : 1)); if (T.P <= 0){ cur().rec = 0; nextDir(); } }
@@ -3714,13 +3714,13 @@ fusion: {
       taskResult(){
         const ks = plan.filter(d => T.res[d]); if (!ks.length) return '';
         const parts = [`Amplitudes de fusion ${p.dist === 'far' ? 'de loin (3 m)' : 'de près (40 cm)'}, ${p.method === 'steps' ? 'barre de prismes' : 'progression continue'}`];
-        for (const d of ks){ const r = T.res[d]; parts.push(`${NAME[d]} : rupture ${r.max ? '> ' + fmtD(d === 'UP' || d === 'DN' ? 10 : 45) : fmt(r.br)}, récupération ${fmt(r.rec)}`); }
+        for (const d of ks){ const r = T.res[d]; parts.push(r.max ? `${NAME[d]} : pas de diplopie jusqu’au maximum testé (≥ ${fmt(r.br)}), récupération sans objet` : `${NAME[d]} : rupture ${fmt(r.br)}, récupération ${fmt(r.rec)}`); }
         if (T.neut.length) parts.push('neutralisation signalée : ' + T.neut.join(', '));
         parts.push('pas de point de flou (accommodation fixe dans le casque)'); return parts.join(' · ');
       },
       resultViz(){
         const ks = plan.filter(d => T.res[d]); if (!ks.length) return null;
-        return {type:'bars', title:'Amplitudes de fusion — ' + (p.dist === 'far' ? 'loin (3 m)' : 'près (40 cm)'), unit:'Δ', groups: ks.map(d => ({label:NAME[d], items:[['Rupture', T.res[d].br, '#fb923c', T.res[d].max ? 'non atteinte' : null], ['Récupération', T.res[d].rec, '#38bdf8']]})),
+        return {type:'bars', title:'Amplitudes de fusion — ' + (p.dist === 'far' ? 'loin (3 m)' : 'près (40 cm)'), unit:'Δ', groups: ks.map(d => ({label:NAME[d], items:T.res[d].max ? [['Pas de rupture (≥ max)', T.res[d].br, '#4ade80']] : [['Rupture', T.res[d].br, '#fb923c'], ['Récupération', T.res[d].rec, '#38bdf8']]})),
           rows:[['Progression', p.method === 'steps' ? 'paliers de ' + fr1(p.dwell) + ' s' : fr1(p.rate) + ' Δ/s'], ['Fond', p.bg === 'room' ? 'salle visible' : 'noir'], ['Neutralisation', T.neut.length ? T.neut.join(', ') : 'non signalée']],
           note:'Prismes virtuels (images séparées pour chaque œil). Pas de point de flou : accommodation fixe dans le casque.'};
       },
@@ -4556,7 +4556,10 @@ function updateInput(dt){
       if (e.src){ const c = ctrls[e.i]; c.getWorldPosition(e.ro); c.getWorldQuaternion(_iq); e.rd.set(0,0,-1).applyQuaternion(_iq);
         e.q.copy(_iq); e.ax.set(0, 0);
         if (e.src.hand){ const J = hands[e.i].joints || {}, j = J['index-finger-tip'], pm = J['middle-finger-metacarpal'] || J['wrist'], wr = J['wrist']; if (j && j.visible){ j.getWorldPosition(e.tip); e.active = true; if (pm && pm.visible) pm.getWorldPosition(e.palm); else e.palm.copy(e.tip); if (wr && wr.visible) wr.getWorldQuaternion(e.q); } }
-        else { e.tip.copy(e.ro).addScaledVector(e.rd, 0.02); e.active = true; grips[e.i].getWorldPosition(e.palm); const gp = e.src.gamepad; if (gp && gp.axes && gp.axes.length >= 2){ const ax = gp.axes.length >= 4 ? 2 : 0; e.ax.set(gp.axes[ax] || 0, gp.axes[ax+1] || 0); } } }
+        else if (ctrls[e.i].visible){ e.tip.copy(e.ro).addScaledVector(e.rd, 0.02); e.active = true; grips[e.i].getWorldPosition(e.palm); const gp = e.src.gamepad; if (gp && gp.axes && gp.axes.length >= 2){ const ax = gp.axes.length >= 4 ? 2 : 0; e.ax.set(gp.axes[ax] || 0, gp.axes[ax+1] || 0); } } }
+      // pose figée (suivi perdu : main au repos, hors du champ des caméras) -> on ignore et on masque
+      if (e.active){ const mv = e._lp ? e._lp.distanceToSquared(e.tip) : 1; (e._lp || (e._lp = new THREE.Vector3())).copy(e.tip); e._still = mv < 1e-12 ? (e._still || 0) + dt : 0; if (e._still > 0.4) e.active = false; } else e._still = 0;
+      e.frozen = !!e.src && !e.active;
       if (e.active){ e.tipW.copy(e.tip); world.updateWorldMatrix(true, false); _wInv.copy(world.matrixWorld).invert(); e.tip.applyMatrix4(_wInv); e.palm.applyMatrix4(_wInv); e.ro.applyMatrix4(_wInv); e.rd.transformDirection(_wInv); } }
     else if (e.i === 1 && IN.mouse.has && inst && inst.interactive){
       const m = IN.mouse; _ray.setFromCamera(m.ndc, camera); e.ro.copy(_ray.ray.origin); e.rd.copy(_ray.ray.direction);
@@ -4569,7 +4572,10 @@ function updateInput(dt){
 }
 function updateInputVisuals(){
   const xr = renderer.xr.isPresenting, inter = inst && inst.interactive;
-  const hh = !!(inst && inst.hideHands); hands.forEach(h => h.visible = !hh); grips.forEach(g => g.visible = !hh);
+  const hh = !!(inst && inst.hideHands);
+  // on ne force plus la visibilité des groupes (gérée par three.js selon le suivi) : on masque seulement les modèles si le suivi est perdu ou figé
+  hands.forEach((h, i) => { const e = IN.eff[i], ok = !hh && (!xr || (e.kind === 'hand' && e.active)); h.children.forEach(c => c.visible = ok); });
+  grips.forEach((g, i) => { const e = IN.eff[i], ok = !hh && (!xr || (e.kind === 'controller' && e.active)); g.children.forEach(c => c.visible = ok); });
   IN.eff.forEach((e,i) => { lasers[i].visible = !hh && !!(xr && inter && inst.useRay && e.src && e.active); lasers[i].scale.z = IN.rayLen || 3; tips[i].visible = !hh && !!(inter && e.active && e.kind !== 'mouse'); tips[i].position.copy(e.tipW); const alt = inter && P[current].hand === 'alt'; tips[i].material.color.set(alt ? (e.side === HAND.req ? HAND.col[e.side] : 0x4b5563) : 0x7dd3fc); tips[i].scale.setScalar(alt && e.side === HAND.req ? 1.9 : 1); });
 }
 function clearEdges(){ IN.eff.forEach(e => { e.edge = false; e.release = false; }); }
