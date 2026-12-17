@@ -553,7 +553,7 @@ function drawViz(g, v, W, H){
     let y = top + 40*k; const bh = 30*k;
     for (const g2 of G2){ txt(g2.label, x0, y, {f:F(21,650), c:'#e2e8f0'}); y += 18*k;
       for (const [lab, val, col, alt] of g2.items){ y += bh + 12*k; txt(lab, x0 + 10*k, y - 8*k, {f:F(19), c:'#94a3b8'}); g.fillStyle = '#111c2b'; rr(bx, y - bh, bw, bh, 8*k); g.fill();
-        if (val != null){ g.fillStyle = col || '#38bdf8'; rr(bx, y - bh, Math.max(6*k, bw*val/mx), bh, 8*k); g.fill(); txt(fr(val, val < 10 && v.unit !== 'Δ' ? 1 : (Number.isInteger(Math.round(val*10)/10) ? 0 : 1)) + ' ' + (v.unit || ''), bx + Math.max(6*k, bw*val/mx) + 10*k, y - 8*k, {f:F(20,700), c:'#e2e8f0'}); }
+        if (val != null){ g.fillStyle = col || '#38bdf8'; rr(bx, y - bh, Math.max(6*k, bw*val/mx), bh, 8*k); g.fill(); txt(fr(val, Number.isInteger(val) ? 0 : 1) + ' ' + (v.unit || ''), bx + Math.max(6*k, bw*val/mx) + 10*k, y - 8*k, {f:F(20,700), c:'#e2e8f0'}); }
         else txt(alt || '—', bx + 12*k, y - 8*k, {f:F(19), c:'#64748b'}); }
       y += 34*k; }
     let yr = top + 50*k; const xa = 760*k, xb = W - 44*k; const L = (a, b2, c='#e2e8f0') => { txt(a, xa, yr, {f:F(21), c:'#94a3b8'}); txt(b2, xb, yr, {f:F(23,700), c, a:'right'}); yr += 44*k; };

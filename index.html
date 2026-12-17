@@ -872,19 +872,47 @@ function makePad4(parent, TY){
 }
 // appui « signal » : gâchette, pincement, clic (hors pavé)
 const anyPress = () => IN.eff.some(e => e.active && e.edge);
-// stéréogramme à points aléatoires : anneau de Landolt visible seulement en relief (disparité croisée de s texels)
-function rdsPair(dir, N=96, s=5){
-  const L = new Uint8Array(N*N); for (let i=0;i<N*N;i++) L[i] = Math.random() < 0.5 ? 1 : 0;
-  const R = L.slice(), c = (N-1)/2, r0 = N*0.2, r1 = N*0.36, gw = N*0.075;
-  const inC = (x, y) => { const dx = x - c, dy = y - c, r = Math.hypot(dx, dy); if (r < r0 || r > r1) return false;
-    if (dir === 'right' && dx > 0 && Math.abs(dy) < gw) return false; if (dir === 'left' && dx < 0 && Math.abs(dy) < gw) return false;
-    if (dir === 'up' && dy < 0 && Math.abs(dx) < gw) return false; if (dir === 'down' && dy > 0 && Math.abs(dx) < gw) return false; return true; };
-  for (let y=0;y<N;y++) for (let x=0;x<N;x++){ if (inC(x, y)) R[y*N + x] = L[y*N + Math.min(N-1, x + s)]; else if (inC(x - s, y)) R[y*N + x] = Math.random() < 0.5 ? 1 : 0; }
-  const toC = A => { const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d'), im = g.createImageData(N, N);
-    for (let i=0;i<N*N;i++){ const v = A[i] ? 236 : 22; im.data[i*4] = im.data[i*4+1] = im.data[i*4+2] = v; im.data[i*4+3] = 255; } g.putImageData(im, 0, 0); return cv; };
-  return [toC(L), toC(R)];
+// cibles de fixation dessinées (forme au choix, couleur au choix)
+const FIX_OPTS = [['E','Lettre E'],['letters','Petits optotypes'],['dot','Point'],['cross','Croix'],['ring','Cible (cercles)'],['star','Étoile'],['heart','Cœur'],['smiley','Visage souriant'],['house','Maison']];
+const FIX_COL = [['#0f172a','Noir'],['#dc2626','Rouge'],['#16a34a','Vert'],['#2563eb','Bleu']];
+function drawFix(g, type, col, cx, cy, s){
+  g.save(); g.fillStyle = col; g.strokeStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (type === 'E'){ g.font = `bold ${Math.round(s*1.05)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('E', cx, cy + s*0.04); }
+  else if (type === 'letters'){ g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${Math.round(s*0.34)}px Arial`; g.fillText('E F P', cx, cy - s*0.24); g.font = `bold ${Math.round(s*0.22)}px Arial`; g.fillText('T O Z L', cx, cy + s*0.08); g.font = `bold ${Math.round(s*0.14)}px Arial`; g.fillText('D E F P O', cx, cy + s*0.32); }
+  else if (type === 'dot'){ g.beginPath(); g.arc(cx, cy, s*0.12, 0, 7); g.fill(); }
+  else if (type === 'cross'){ g.lineWidth = s*0.11; g.beginPath(); g.moveTo(cx - s*0.42, cy); g.lineTo(cx + s*0.42, cy); g.moveTo(cx, cy - s*0.42); g.lineTo(cx, cy + s*0.42); g.stroke(); }
+  else if (type === 'ring'){ g.lineWidth = s*0.06; for (const r of [0.44, 0.3, 0.16]){ g.beginPath(); g.arc(cx, cy, s*r, 0, 7); g.stroke(); } g.beginPath(); g.arc(cx, cy, s*0.05, 0, 7); g.fill(); }
+  else if (type === 'star'){ g.beginPath(); for (let i=0;i<10;i++){ const r = i % 2 ? s*0.2 : s*0.47, a = -Math.PI/2 + i*Math.PI/5; i ? g.lineTo(cx + Math.cos(a)*r, cy + Math.sin(a)*r) : g.moveTo(cx + Math.cos(a)*r, cy + Math.sin(a)*r); } g.closePath(); g.fill(); }
+  else if (type === 'heart'){ const k = s/100; g.beginPath(); g.moveTo(cx, cy + 38*k); g.bezierCurveTo(cx - 60*k, cy - 2*k, cx - 40*k, cy - 52*k, cx, cy - 22*k); g.bezierCurveTo(cx + 40*k, cy - 52*k, cx + 60*k, cy - 2*k, cx, cy + 38*k); g.fill(); }
+  else if (type === 'smiley'){ g.lineWidth = s*0.06; g.beginPath(); g.arc(cx, cy, s*0.44, 0, 7); g.stroke(); g.beginPath(); g.arc(cx - s*0.15, cy - s*0.1, s*0.06, 0, 7); g.arc(cx + s*0.15, cy - s*0.1, s*0.06, 0, 7); g.fill(); g.beginPath(); g.arc(cx, cy + s*0.02, s*0.24, 0.15*Math.PI, 0.85*Math.PI); g.stroke(); }
+  else if (type === 'house'){ g.lineWidth = s*0.06; g.beginPath(); g.moveTo(cx - s*0.42, cy - s*0.02); g.lineTo(cx, cy - s*0.44); g.lineTo(cx + s*0.42, cy - s*0.02); g.closePath(); g.fill(); g.strokeRect(cx - s*0.3, cy - s*0.02, s*0.6, s*0.44); g.fillRect(cx - s*0.07, cy + s*0.18, s*0.14, s*0.24); g.fillRect(cx + s*0.12, cy + s*0.06, s*0.1, s*0.1); }
+  g.restore();
 }
-function nearestTex(cv){ const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; return t; }
+// stéréogramme à points aléatoires en géométrie (décalage sous-pixel possible) : anneau de Landolt visible seulement en relief
+// card : groupe d'un œil (unité = largeur de carte) ; renvoie {set(dir, shiftUnits, sign)}
+function makeRDS(eye, cells=200){
+  const g = new THREE.Group();
+  const bgM = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({color:0xf1f5f9, toneMapped:false})); g.add(bgM);
+  const ds = 1/cells, geo = new THREE.PlaneGeometry(ds, ds), mat = new THREE.MeshBasicMaterial({color:0x0b0f17, toneMapped:false});
+  const im = new THREE.InstancedMesh(geo, mat, Math.ceil(cells*cells*0.72) + 10); im.position.z = 0.001; im.frustumCulled = false; g.add(im);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.006, 20), new THREE.MeshBasicMaterial({color:0xef4444, toneMapped:false})); dot.position.z = 0.002; g.add(dot);
+  eyeOnly(g, eye);
+  const _m = new THREE.Matrix4();
+  return { g, im,
+    // pattern partagé par les deux yeux : {bg:[x,y]…, ring:[x,y]…}
+    build(P, sh){ let n = 0; const inR = P.inRing;
+      for (const [x, y] of P.bg){ if (inR(x - sh, y)) continue; _m.makeTranslation(x, y, 0); im.setMatrixAt(n++, _m); }
+      for (const [x, y] of P.ring){ _m.makeTranslation(x + sh, y, 0); im.setMatrixAt(n++, _m); }
+      im.count = n; im.instanceMatrix.needsUpdate = true; } };
+}
+function rdsPattern(dir, cells=200, r0=0.17, r1=0.31, gw=0.065){
+  const inRing = (x, y) => { const r = Math.hypot(x, y); if (r < r0 || r > r1) return false;
+    if (dir === 'right' && x > 0 && Math.abs(y) < gw) return false; if (dir === 'left' && x < 0 && Math.abs(y) < gw) return false;
+    if (dir === 'up' && y > 0 && Math.abs(x) < gw) return false; if (dir === 'down' && y < 0 && Math.abs(x) < gw) return false; return true; };
+  const bg = [], ring = [], ds = 1/cells;
+  for (let i=0;i<cells;i++) for (let j=0;j<cells;j++){ const x = -0.5 + (i + 0.5)*ds, y = -0.5 + (j + 0.5)*ds; if (Math.random() < 0.5) bg.push([x, y]); if (inRing(x, y) && Math.random() < 0.5) ring.push([x, y]); }
+  return {bg, ring, inRing};
+}
 const CATS = ['Flux optique','Profondeur','Environnements','Interaction','Coordination œil-main', CAT_V, CAT_B];
 const SCENES = {
 
@@ -3538,22 +3566,26 @@ posture: {
 /* ====================== PUNCTUM PROXIMUM DE CONVERGENCE ====================== */
 ppc: {
   cat:CAT_B, name:'Punctum proximum de convergence', tag:'PPC · cible qui approche · rupture et récupération', interactive:true,
-  info:'Une petite cible avance lentement vers le patient, dans l’axe, à vitesse réglable. Le patient appuie (gâchette, pincement bref, ou le thérapeute sur la télécommande) dès qu’il la voit double : point de rupture. La cible repart alors et il appuie quand il la revoit simple : point de récupération. Plusieurs mesures, moyenne, distances en cm depuis le plan des yeux. Verre rouge possible devant un œil (image teintée pour cet œil seulement). Cible : réglette à petite lettre, point lumineux ou crayon. Attention : dans le casque l’accommodation reste fixe (écran à environ 1,3 m) : la valeur n’est pas superposable à un PPC en cabinet ; comparer le patient à lui-même. Mesures affichées sur la télécommande, jamais enregistrées.',
+  info:'Une petite cible avance lentement vers le patient, dans l’axe, à vitesse réglable. Le patient appuie (gâchette, pincement bref, ou le thérapeute sur la télécommande) dès qu’il la voit double : point de rupture. La cible repart alors et il appuie quand il la revoit simple : point de récupération. Plusieurs mesures, moyenne, distances en cm depuis le plan des yeux. Verre rouge possible devant un œil (image teintée pour cet œil seulement). Cible au choix : réglette avec lettre, petits optotypes, point, croix, cercles, étoile, cœur, visage ou maison (taille et couleur réglables), point lumineux ou pointe de crayon. Attention : dans le casque l’accommodation reste fixe (écran à environ 1,3 m) : la valeur n’est pas superposable à un PPC en cabinet ; comparer le patient à lui-même. Mesures affichées sur la télécommande, jamais enregistrées.',
   params:[
     {key:'start', label:'Distance de départ', unit:'cm', min:20, max:80, step:5, value:50},
     {key:'speed', label:'Vitesse de la cible', unit:'cm/s', min:0.5, max:8, step:0.5, value:3},
     {key:'trials', label:'Nombre de mesures', unit:'', min:1, max:6, step:1, value:3},
-    {key:'target', label:'Cible', type:'select', value:'letter', options:[['letter','Réglette avec petite lettre'],['light','Point lumineux'],['pen','Pointe de crayon']]},
+    {key:'target', label:'Support de la cible', type:'select', value:'card', options:[['card','Réglette (carte avec cible au choix)'],['light','Point lumineux'],['pen','Pointe de crayon']]},
+    {key:'shape', label:'Cible de fixation', type:'select', value:'E', options:FIX_OPTS},
+    {key:'tsize', label:'Taille de la carte', unit:'mm', min:6, max:40, step:1, value:16},
+    {key:'tcolor', label:'Couleur de la cible', type:'select', value:'#0f172a', options:FIX_COL},
     {key:'filter', label:'Verre rouge', type:'select', value:'none', options:[['none','Aucun'],['R','Devant l’œil droit'],['L','Devant l’œil gauche']]},
     {key:'bg', label:'Fond', type:'select', value:'room', rebuild:true, options:[['room','Salle de rééducation'],['dark','Noir (sans repère)']]},
   ],
   build(p){
     const root = new THREE.Group(), head = new THREE.Group();
     const E = p.bg === 'room' ? exEnv(root, {bg:'room'}) : {bg:new THREE.Color(0x05070b), fog:null, env:null, exposure:1, upd(){}};
-    const letterTex = tx(cached('ppcLetter', () => { const c = document.createElement('canvas'); c.width = 128; c.height = 192; const g = c.getContext('2d'); g.fillStyle = '#f8fafc'; g.fillRect(0,0,128,192); g.strokeStyle = '#94a3b8'; g.lineWidth = 4; g.strokeRect(2,2,124,188); g.fillStyle = '#0f172a'; g.font = 'bold 40px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('E', 64, 60); g.font = 'bold 22px Arial'; g.fillText('H O T', 64, 112); g.fillRect(62, 140, 4, 40); return c; }), [1,1], true, true);
+    const letterTex = tx(cached('ppcCard' + p.shape + p.tcolor, () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f8fafc'; g.fillRect(0,0,256,256); g.strokeStyle = '#94a3b8'; g.lineWidth = 6; g.strokeRect(3,3,250,250); drawFix(g, p.shape, p.tcolor, 128, 128, 190); return c; }), [1,1], true, true);
+    const TS = p.tsize/1000;
     const makeTarget = tint => { const grp = new THREE.Group(), col = c => new THREE.MeshBasicMaterial({color:c, toneMapped:false});
-      if (p.target === 'letter'){ const card = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.03), new THREE.MeshBasicMaterial({map:letterTex, toneMapped:false})); card.material.color.set(tint); grp.add(card);
-        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.12, 12), col(tint === 0xffffff ? 0x8b5a2b : tint)); stick.position.y = -0.075; grp.add(stick); }
+      if (p.target === 'card'){ const card = new THREE.Mesh(new THREE.PlaneGeometry(TS, TS), new THREE.MeshBasicMaterial({map:letterTex, toneMapped:false})); card.material.color.set(tint); grp.add(card);
+        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.12, 12), col(tint === 0xffffff ? 0x8b5a2b : tint)); stick.position.y = -TS/2 - 0.06; grp.add(stick); }
       else if (p.target === 'light'){ const s = new THREE.Mesh(new THREE.SphereGeometry(0.0025, 16, 12), col(tint === 0xffffff ? 0xfff3c4 : tint)); grp.add(s); const h = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(), color:tint === 0xffffff ? 0xffe9a8 : tint, transparent:true, depthWrite:false, toneMapped:false})); h.scale.setScalar(0.012); grp.add(h); }
       else { const tip = new THREE.Mesh(new THREE.ConeGeometry(0.004, 0.012, 16), col(tint === 0xffffff ? 0x1f2937 : tint)); tip.position.y = 0.006; grp.add(tip); const wood = new THREE.Mesh(new THREE.ConeGeometry(0.0045, 0.012, 16, 1, true), col(tint === 0xffffff ? 0xe8c79a : tint)); wood.position.y = -0.002; wood.rotation.x = Math.PI; grp.add(wood);
         const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.13, 6), col(tint === 0xffffff ? 0xf2c230 : tint)); body.position.y = -0.073; grp.add(body); }
@@ -3569,7 +3601,7 @@ ppc: {
       else if (T.ph === 'out'){ T.cur.rec = T.d; T.res.push(T.cur); T.cur = null; T.i++; T.ph = 'reset'; T.t = 0; blip(880, {dur:0.06, gain:0.1}); }
       if (window.VV && window.VV.RC) window.VV.RC.push(); };
     const avg = k => { const a = T.res.map(r => r[k]).filter(x => x != null); return a.length ? mean(a) : null; };
-    const filt = {none:'sans verre rouge', R:'verre rouge OD', L:'verre rouge OG'}[p.filter], tgt = {letter:'réglette à lettre', light:'point lumineux', pen:'crayon'}[p.target];
+    const filt = {none:'sans verre rouge', R:'verre rouge OD', L:'verre rouge OG'}[p.filter], tgt = p.target === 'card' ? 'réglette, cible « ' + ((FIX_OPTS.find(o => o[0] === p.shape) || [0, p.shape])[1]).toLowerCase() + ' » ' + p.tsize + ' mm' : {light:'point lumineux', pen:'crayon'}[p.target];
     return {
       root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, untimed:true, near:0.008, _dbg:() => T,
       onStart(){ Object.assign(T, {i:0, ph:'wait', t:0, d:p.start, res:[], cur:null}); setD(); },
@@ -3613,10 +3645,13 @@ ppc: {
 /* ====================== AMPLITUDES DE FUSION (BARRE DE PRISMES VIRTUELLE) ====================== */
 fusion: {
   cat:CAT_B, name:'Amplitudes de fusion (prismes virtuels)', tag:'Barre de prismes · BN / BT / verticale · rupture et récupération', interactive:true,
-  info:'Mesure des amplitudes de fusion par prismes virtuels : chaque œil voit sa propre image de la cible et le casque les écarte progressivement, comme une barre de prismes (paliers 1, 2, 4, 6, 8… Δ) ou un prisme rotatif (variation continue). Base nasale (divergence), base temporale (convergence) ou vergence verticale, de près (40 cm) ou de loin (3 m). Le patient appuie quand il voit double (rupture), puis quand il revoit simple en revenant (récupération). Contrôles de neutralisation : un rond rouge vu seulement par l’œil gauche, une croix verte vue seulement par l’œil droit ; si l’un disparaît, le signaler (bouton « Neutralisation » de la télécommande). Pas de point de flou : l’accommodation est fixe dans le casque. Valeurs en dioptries prismatiques, à comparer au patient lui-même. Écart interpupillaire lu dans le casque.',
+  info:'Mesure des amplitudes de fusion par prismes virtuels : chaque œil voit sa propre image de la cible et le casque les écarte progressivement, comme une barre de prismes, sur une cible de fixation au choix (forme, couleur, taille) (paliers 1, 2, 4, 6, 8… Δ) ou un prisme rotatif (variation continue). Base nasale (divergence), base temporale (convergence) ou vergence verticale, de près (40 cm) ou de loin (3 m). Le patient appuie quand il voit double (rupture), puis quand il revoit simple en revenant (récupération). Contrôles de neutralisation : un rond rouge vu seulement par l’œil gauche, une croix verte vue seulement par l’œil droit ; si l’un disparaît, le signaler (bouton « Neutralisation » de la télécommande). Pas de point de flou : l’accommodation est fixe dans le casque. Valeurs en dioptries prismatiques, à comparer au patient lui-même. Écart interpupillaire lu dans le casque.',
   params:[
     {key:'order', label:'Mesures', type:'select', value:'BN_BT', options:[['BN_BT','Divergence (BN) puis convergence (BT)'],['BT','Convergence (BT) seule'],['BN','Divergence (BN) seule'],['VERT','Vergences verticales (OD haut puis OD bas)']]},
     {key:'dist', label:'Distance de la cible', type:'select', value:'near', options:[['near','Près (40 cm)'],['far','Loin (3 m)']]},
+    {key:'shape', label:'Cible de fixation', type:'select', value:'letters', options:FIX_OPTS},
+    {key:'tcolor', label:'Couleur de la cible', type:'select', value:'#0f172a', options:FIX_COL},
+    {key:'fsize', label:'Taille de la cible', unit:'°', min:3, max:20, step:0.5, value:9},
     {key:'method', label:'Progression', type:'select', value:'steps', options:[['steps','Paliers (barre de prismes)'],['ramp','Continue (prisme rotatif)']]},
     {key:'dwell', label:'Durée de chaque palier', unit:'s', min:1, max:5, step:0.5, value:2},
     {key:'rate', label:'Vitesse en continu', unit:'Δ/s', min:0.5, max:4, step:0.5, value:1},
@@ -3625,11 +3660,10 @@ fusion: {
   build(p){
     const root = new THREE.Group(), head = new THREE.Group();
     const E = p.bg === 'room' ? exEnv(root, {bg:'room'}) : {bg:new THREE.Color(0x04060a), fog:null, env:null, exposure:1, upd(){}};
-    const D = p.dist === 'far' ? 3 : 0.4, W = 2*D*Math.tan(deg(4.5));
-    const slide = eye => cached('fusSlide' + eye, () => { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+    const D = p.dist === 'far' ? 3 : 0.4, W = 2*D*Math.tan(deg(p.fsize/2));
+    const slide = eye => cached('fusSlide' + eye + p.shape + p.tcolor, () => { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
       g.fillStyle = '#f5f2ea'; g.beginPath(); g.arc(256,256,250,0,7); g.fill(); g.strokeStyle = '#1e293b'; g.lineWidth = 10; g.beginPath(); g.arc(256,256,238,0,7); g.stroke();
-      g.fillStyle = '#0f172a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 70px Arial'; g.fillText('E  F', 256, 180); g.font = 'bold 46px Arial'; g.fillText('P  T  O  Z', 256, 262); g.font = 'bold 30px Arial'; g.fillText('L  P  E  D  F', 256, 330);
-      g.fillRect(252, 372, 8, 60); g.fillRect(226, 398, 60, 8);
+      drawFix(g, p.shape, p.tcolor, 256, 256, 280);
       if (eye === 'L'){ g.fillStyle = '#e11d48'; g.beginPath(); g.arc(112, 112, 26, 0, 7); g.fill(); }
       else { g.fillStyle = '#16a34a'; g.fillRect(380, 372, 52, 14); g.fillRect(399, 353, 14, 52); }
       return c; });
@@ -3692,61 +3726,70 @@ fusion: {
     };
   }
 },
-/* ====================== FACILITÉ DE VERGENCE · SAUTS · ENTRAÎNEMENT (CONTRÔLE DU RELIEF) ====================== */
+/* ====================== STÉRÉOSCOPIE · FACILITÉ DE VERGENCE · SAUTS · ENTRAÎNEMENT ====================== */
 vfac: {
-  cat:CAT_B, name:'Facilité de vergence et relief', tag:'Prismes alternés · sauts près-loin · entraînement BT / BN', interactive:true,
-  info:'La cible est un stéréogramme à points aléatoires : un anneau de Landolt n’apparaît que si les deux yeux fusionnent et perçoivent le relief. Le patient indique l’ouverture de l’anneau (pavé de flèches, joystick, ou à voix haute — réponse saisie sur la télécommande) : chaque bonne réponse prouve la fusion. Modes : prismes alternés (type flipper, BT puis BN, virtuels), sauts de vergence réels entre une cible proche et une cible lointaine, ou entraînement progressif (le prisme BT ou BN augmente à chaque bonne réponse et redescend en cas d’erreur). Résultats : cycles par minute, temps de réponse en convergence et en divergence, prisme maximal tenu avec relief. Taille du relief réglable (disparité). Accommodation fixe dans le casque : comparer le patient à lui-même.',
+  cat:CAT_B, name:'Stéréoscopie et facilité de vergence', tag:'Stéréoacuité 480″ → 40″ · prismes alternés · sauts · rampe', interactive:true,
+  info:'Grande carte de points aléatoires : un anneau de Landolt n’apparaît que si les deux yeux fusionnent et perçoivent le relief (aucun indice monoculaire). Le patient indique l’ouverture de l’anneau (pavé de flèches, joystick, ou à voix haute — réponse saisie sur la télécommande). Modes : stéréoacuité (le relief diminue par paliers, de 480″ vers 40″ par défaut, 3 présentations par palier, 2 bonnes réponses pour passer ; seuil = dernier palier réussi), prismes alternés (flipper BT / BN virtuel), sauts réels près-loin, ou entraînement progressif (prisme qui augmente à chaque bonne réponse). Les points sont dessinés en géométrie : le décalage entre les deux yeux peut être plus fin qu’un pixel. Limite : un pixel du casque vaut environ 2,4′ (≈ 145″) ; en dessous, la mesure repose sur l’anticrénelage et reste indicative. Accommodation fixe dans le casque : comparer le patient à lui-même.',
   params:[
-    {key:'mode', label:'Mode', type:'select', value:'flip', options:[['flip','Prismes alternés (flipper BT / BN)'],['jump','Sauts près-loin (cible réelle)'],['ramp','Entraînement progressif (rampe de prisme)']]},
+    {key:'mode', label:'Mode', type:'select', value:'stereo', options:[['stereo','Stéréoacuité (paliers de relief)'],['flip','Prismes alternés (flipper BT / BN)'],['jump','Sauts près-loin (cible réelle)'],['ramp','Entraînement progressif (rampe de prisme)']]},
+    {key:'size', label:'Taille de la carte', unit:'°', min:8, max:40, step:1, value:26},
+    {key:'stStart', label:'Stéréoacuité : relief de départ', unit:'″', min:100, max:1200, step:20, value:480},
+    {key:'stEnd', label:'Stéréoacuité : relief le plus fin', unit:'″', min:20, max:200, step:10, value:40},
+    {key:'per', label:'Présentations par palier', type:'select', value:'3', options:[['3','3 (2 justes pour passer)'],['5','5 (3 justes pour passer)']]},
+    {key:'rel', label:'Relief (flipper, sauts, rampe)', unit:'″', min:40, max:1800, step:20, value:600, levels:[1200,900,600,400,240]},
     {key:'bt', label:'Prisme BT (flipper)', unit:'Δ', min:2, max:20, step:1, value:12},
     {key:'bn', label:'Prisme BN (flipper)', unit:'Δ', min:1, max:10, step:1, value:3},
-    {key:'dist', label:'Distance de la cible', unit:'cm', min:25, max:300, step:5, value:40},
-    {key:'near', label:'Cible proche (sauts)', unit:'cm', min:10, max:60, step:1, value:25},
-    {key:'far', label:'Cible lointaine (sauts)', unit:'cm', min:100, max:600, step:10, value:300},
+    {key:'dist', label:'Distance de la carte', unit:'cm', min:25, max:300, step:5, value:40},
+    {key:'near', label:'Carte proche (sauts)', unit:'cm', min:10, max:60, step:1, value:25},
+    {key:'far', label:'Carte lointaine (sauts)', unit:'cm', min:100, max:600, step:10, value:300},
     {key:'rampDir', label:'Entraînement', type:'select', value:'BT', options:[['BT','Convergence (base temporale)'],['BN','Divergence (base nasale)']]},
     {key:'rampStep', label:'Pas de la rampe', unit:'Δ', min:1, max:5, step:1, value:2},
-    {key:'rel', label:'Relief de l’anneau (disparité)', unit:'′', min:8, max:45, step:1, value:24, levels:[40,30,24,18,12]},
-    {key:'dur', label:'Durée du test (flipper, sauts)', unit:'s', min:30, max:180, step:10, value:60},
+    {key:'dur', label:'Durée (flipper, sauts)', unit:'s', min:30, max:180, step:10, value:60},
     {key:'bg', label:'Fond', type:'select', value:'dark', rebuild:true, options:[['dark','Noir'],['room','Salle de rééducation']]},
   ],
   build(p){
     const root = new THREE.Group(), head = new THREE.Group();
     const E = p.bg === 'room' ? exEnv(root, {bg:'room'}) : {bg:new THREE.Color(0x05070b), fog:null, env:null, exposure:1, upd(){}};
-    const TY = E.tableY ?? (EYE - 0.56), pad = makePad4(root, TY), ANG = 7, NG = 96;
-    const mkCard = eye => { const g = new THREE.Group();
-      const frame = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 1.16), new THREE.MeshBasicMaterial({color:0x94a3b8, toneMapped:false})); frame.position.z = -0.002; g.add(frame);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({toneMapped:false})); g.add(m); g.userData.m = m;
-      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 20), new THREE.MeshBasicMaterial({color:0xef4444, toneMapped:false})); dot.position.z = 0.002; g.add(dot);
-      return eyeOnly(g, eye); };
-    const cL = mkCard('L'), cR = mkCard('R'); head.add(cL, cR);
-    const DIRS = ['up','down','left','right'];
-    const T = {ph:'wait', t:0, cond:0, dir:'up', rt:0, n:0, ok:0, err:0, flips:0, times:[[],[]], P:0, maxP:0, el:0, lastDirs:[]};
+    const TY = E.tableY ?? (EYE - 0.56), pad = makePad4(root, TY);
+    const CELLS = clamp(Math.round(p.size*60/6), 100, 260);
+    const mkCard = eye => { const r = makeRDS(eye, CELLS); const frame = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({color:0x64748b, toneMapped:false})); frame.position.z = -0.002; frame.layers.set(eye === 'L' ? 1 : 2); r.g.add(frame); return r; };
+    const cL = mkCard('L'), cR = mkCard('R'); head.add(cL.g, cR.g);
+    const DIRS = ['up','down','left','right'], STD = [1200,800,600,480,400,300,240,200,160,120,100,80,60,50,40,30,20];
+    const LEV = (() => { const a = STD.filter(x => x <= p.stStart && x >= p.stEnd); if (!a.includes(p.stStart)) a.unshift(p.stStart); if (!a.includes(p.stEnd) && p.stEnd < a[a.length-1]) a.push(p.stEnd); return a; })();
+    const per = () => Number(p.per) || 3, need = () => per() >= 5 ? 3 : 2;
+    const T = {ph:'wait', t:0, cond:0, dir:'up', rt:0, n:0, ok:0, err:0, flips:0, times:[[],[]], P:0, maxP:0, el:0, lastDirs:[], li:0, ln:0, lok:0, levels:[], best:null};
+    const cur = () => { if (p.mode === 'jump') return {D:(T.cond ? p.far : p.near)/100, P:0}; if (p.mode === 'ramp') return {D:p.dist/100, P:(p.rampDir === 'BT' ? 1 : -1)*T.P}; if (p.mode === 'flip') return {D:p.dist/100, P:T.cond ? -p.bn : p.bt}; return {D:p.dist/100, P:0}; };
+    const disp = () => p.mode === 'stereo' ? LEV[Math.min(T.li, LEV.length - 1)] : p.rel;
+    let W = 1;
+    const apply = () => { const c = cur(), s = prismSplit(c.P, 0), ipd = getIPD(); W = 2*c.D*Math.tan(deg(p.size/2));
+      for (const [r, e, sp] of [[cL, 'L', s.L], [cR, 'R', s.R]]){ placeForEye(r.g, e, c.D, sp[0], sp[1], ipd); r.g.scale.setScalar(W); } };
     const newStim = () => { let d; do { d = pick(DIRS); } while (T.lastDirs.length >= 2 && T.lastDirs.slice(-2).every(x => x === d)); T.lastDirs.push(d); if (T.lastDirs.length > 4) T.lastDirs.shift(); T.dir = d;
-      const s = Math.max(2, Math.round(p.rel/(ANG*60/NG))), [a, b] = rdsPair(d, NG, s);
-      for (const [c, cv] of [[cL, a], [cR, b]]){ const m = c.userData.m; if (m.material.map) m.material.map.dispose(); m.material.map = nearestTex(cv); m.material.needsUpdate = true; }
-      T.rt = 0; pad.on(true); };
-    // condition courante : distance et prisme (+ = BT)
-    const cur = () => { if (p.mode === 'jump') return {D:(T.cond ? p.far : p.near)/100, P:0}; if (p.mode === 'ramp') return {D:p.dist/100, P:(p.rampDir === 'BT' ? 1 : -1)*T.P}; return {D:p.dist/100, P:T.cond ? -p.bn : p.bt}; };
-    const apply = () => { const c = cur(), w = 2*c.D*Math.tan(deg(ANG/2)), s = prismSplit(c.P, 0), ipd = getIPD();
-      for (const [g, e, sp] of [[cL, 'L', s.L], [cR, 'R', s.R]]){ placeForEye(g, e, c.D, sp[0], sp[1], ipd); g.scale.setScalar(w); } };
+      apply(); const c = cur(), sh = c.D*Math.tan(deg(disp()/3600))/W, P = rdsPattern(d, CELLS);
+      cL.build(P, sh/2); cR.build(P, -sh/2); T.rt = 0; pad.on(true); };
     apply(); newStim();
-    const condName = () => p.mode === 'jump' ? (T.cond ? 'loin' : 'près') : p.mode === 'ramp' ? `${p.rampDir} ${fmtD(T.P)}` : (T.cond ? `BN ${p.bn} Δ` : `BT ${p.bt} Δ`);
+    const condName = () => p.mode === 'stereo' ? `relief ${disp()}″` : p.mode === 'jump' ? (T.cond ? 'loin' : 'près') : p.mode === 'ramp' ? `${p.rampDir} ${fmtD(T.P)}` : (T.cond ? `BN ${p.bn} Δ` : `BT ${p.bt} Δ`);
     const answer = d => {
       if (T.ph !== 'go') return; const ok = d === T.dir; T.n++;
-      if (ok){ T.ok++; blip(880, {to:1320, dur:0.12, gain:0.14}); taskEvent(true);
-        if (p.mode === 'ramp'){ T.maxP = Math.max(T.maxP, T.P); T.P += p.rampStep; }
-        else { T.times[T.cond].push(T.rt); T.cond = 1 - T.cond; T.flips++; } }
-      else { T.err++; blip(240, {to:170, dur:0.16, gain:0.12}); taskEvent(false); if (p.mode === 'ramp') T.P = Math.max(0, T.P - 2*p.rampStep); }
+      if (ok){ T.ok++; taskEvent(true); } else { T.err++; taskEvent(false); }
+      if (p.mode === 'stereo'){ blip(520, {dur:0.05, gain:0.08}); T.ln++; if (ok) T.lok++;
+        if (T.ln >= per()){ const pass = T.lok >= need(); T.levels.push({d:LEV[T.li], ok:T.lok, n:T.ln, pass});
+          if (pass){ T.best = LEV[T.li]; T.li++; } T.ln = 0; T.lok = 0;
+          if (!pass || T.li >= LEV.length){ pad.on(false); T.ph = 'done'; endTest(); return; } } }
+      else { blip(ok ? 880 : 240, {to: ok ? 1320 : 170, dur:0.12, gain:0.14});
+        if (ok){ if (p.mode === 'ramp'){ T.maxP = Math.max(T.maxP, T.P); T.P += p.rampStep; } else { T.times[T.cond].push(T.rt); T.cond = 1 - T.cond; T.flips++; } }
+        else if (p.mode === 'ramp') T.P = Math.max(0, T.P - 2*p.rampStep); }
       pad.on(false); T.ph = 'gap'; T.t = 0; if (window.VV && window.VV.RC) window.VV.RC.push(); };
     const cpm = () => T.el > 1 ? (T.flips/2)/(T.el/60) : 0;
-    const timed = () => p.mode !== 'ramp';
+    const timed = () => p.mode === 'flip' || p.mode === 'jump';
+    const fmtS = x => x + '″' + (x >= 60 ? ' (' + fr1(x/60, x % 60 ? 1 : 0) + '′)' : '');
     return {
-      root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, near:0.02, _dbg:() => T,
-      get untimed(){ return timed(); },
+      root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, near:0.02, _dbg:() => ({T, LEV, W}),
+      get untimed(){ return p.mode !== 'ramp'; },
       deskTip(ro, rd){ return planeHit(pad.g, ro, rd, 0.5); },
-      onStart(){ Object.assign(T, {ph:'wait', t:0, cond:0, rt:0, n:0, ok:0, err:0, flips:0, times:[[],[]], P:0, maxP:0, el:0}); apply(); newStim(); pad.on(false); },
+      onStart(){ Object.assign(T, {ph:'wait', t:0, cond:0, rt:0, n:0, ok:0, err:0, flips:0, times:[[],[]], P:0, maxP:0, el:0, li:0, ln:0, lok:0, levels:[], best:null}); newStim(); pad.on(false); },
       hud(){ return condName(); },
       live(){ if (S.state === 'idle') return T.n ? 'Terminé' : 'Prêt';
+        if (p.mode === 'stereo') return `Relief ${fmtS(disp())} · présentation ${T.ln + 1}/${per()} (${T.lok} juste${T.lok > 1 ? 's' : ''}) · meilleur palier réussi ${T.best != null ? fmtS(T.best) : '—'}`;
         if (p.mode === 'ramp') return `Rampe ${p.rampDir} · prisme ${fmtD(T.P)} · maximum tenu ${fmtD(T.maxP)} · ${T.ok} justes / ${T.err} erreurs`;
         return `${condName()} · ${fr1(cpm())} cycles/min · ${T.flips} changements · ${T.err} erreurs · ${Math.max(0, Math.round(p.dur - T.el))} s restantes`; },
       acts(){ return {layout:'cross', hint:'Ouverture de l’anneau vue par le patient', list:[['up','↑'],['left','←'],['right','→'],['down','↓']]}; },
@@ -3763,16 +3806,23 @@ vfac: {
       },
       taskResult(){
         if (!T.n) return ''; const mt = a => a.length ? fr1(mean(a)) + ' s' : '—';
-        if (p.mode === 'ramp') return `Entraînement ${p.rampDir === 'BT' ? 'en convergence (BT)' : 'en divergence (BN)'} à ${p.dist} cm : prisme maximal tenu avec relief ${fmtD(T.maxP)} · ${T.ok} réponses justes, ${T.err} erreurs · relief ${p.rel}′`;
+        if (p.mode === 'stereo'){ const parts = [`Stéréoacuité (carte de ${p.size}°, ${p.dist} cm, ${per()} présentations par palier) : seuil ${T.best != null ? fmtS(T.best) : 'non atteint (moins bien que ' + fmtS(LEV[0]) + ')'}`];
+          parts.push('paliers : ' + T.levels.map(l => `${l.d}″ ${l.ok}/${l.n}`).join(', '));
+          if (T.best != null && T.best < 150) parts.push('seuil sous la taille d’un pixel du casque (≈ 145″) : valeur indicative');
+          parts.push('accommodation fixe dans le casque'); return parts.join(' · '); }
+        if (p.mode === 'ramp') return `Entraînement ${p.rampDir === 'BT' ? 'en convergence (BT)' : 'en divergence (BN)'} à ${p.dist} cm : prisme maximal tenu avec relief ${fmtD(T.maxP)} · ${T.ok} réponses justes, ${T.err} erreurs · relief ${p.rel}″`;
         const lab = p.mode === 'jump' ? ['près (' + p.near + ' cm)', 'loin (' + p.far + ' cm)'] : ['BT ' + p.bt + ' Δ', 'BN ' + p.bn + ' Δ'];
-        return `${p.mode === 'jump' ? 'Sauts de vergence' : 'Facilité de vergence (prismes alternés)'} : ${fr1(cpm())} cycles/min sur ${Math.round(T.el)} s · ${T.err} erreur${T.err > 1 ? 's' : ''} · temps de réponse ${lab[0]} ${mt(T.times[0])}, ${lab[1]} ${mt(T.times[1])}` + (p.mode === 'flip' ? ` · cible à ${p.dist} cm` : '') + ` · relief ${p.rel}′`;
+        return `${p.mode === 'jump' ? 'Sauts de vergence' : 'Facilité de vergence (prismes alternés)'} : ${fr1(cpm())} cycles/min sur ${Math.round(T.el)} s · ${T.err} erreur${T.err > 1 ? 's' : ''} · temps de réponse ${lab[0]} ${mt(T.times[0])}, ${lab[1]} ${mt(T.times[1])}` + (p.mode === 'flip' ? ` · carte à ${p.dist} cm` : '') + ` · relief ${p.rel}″`;
       },
       resultViz(){
         if (!T.n) return null;
-        if (p.mode === 'ramp') return {type:'bars', title:'Entraînement de vergence — ' + (p.rampDir === 'BT' ? 'convergence (BT)' : 'divergence (BN)'), unit:'Δ', groups:[{label:'Prisme maximal tenu avec relief', items:[['Maximum', T.maxP, '#4ade80']]}], rows:[['Réponses justes', String(T.ok)], ['Erreurs', String(T.err)], ['Distance', p.dist + ' cm'], ['Relief', p.rel + '′']]};
+        if (p.mode === 'stereo') return {type:'bars', title:'Stéréoacuité — ' + (T.best != null ? 'seuil ' + T.best + '″' : 'seuil non atteint'), unit:'juste(s)', groups:[{label:'Réponses justes par palier de relief', items:T.levels.map(l => [l.d + '″', l.ok, l.pass ? '#4ade80' : '#f87171'])}],
+          rows:[['Seuil', T.best != null ? fmtS(T.best) : '> ' + LEV[0] + '″', '#4ade80'], ['Critère', need() + ' sur ' + per()], ['Carte', p.size + '° à ' + p.dist + ' cm'], ['Paliers prévus', LEV[0] + '″ → ' + LEV[LEV.length-1] + '″']],
+          note:'Un pixel du casque ≈ 145″ : en dessous, mesure indicative (anticrénelage). Accommodation fixe dans le casque.'};
+        if (p.mode === 'ramp') return {type:'bars', title:'Entraînement de vergence — ' + (p.rampDir === 'BT' ? 'convergence (BT)' : 'divergence (BN)'), unit:'Δ', groups:[{label:'Prisme maximal tenu avec relief', items:[['Maximum', T.maxP, '#4ade80']]}], rows:[['Réponses justes', String(T.ok)], ['Erreurs', String(T.err)], ['Distance', p.dist + ' cm'], ['Relief', p.rel + '″']]};
         const lab = p.mode === 'jump' ? ['Près', 'Loin'] : ['BT ' + p.bt + ' Δ', 'BN ' + p.bn + ' Δ'];
         return {type:'bars', title:p.mode === 'jump' ? 'Sauts de vergence près-loin' : 'Facilité de vergence (prismes alternés)', unit:'s', groups:[{label:'Temps de réponse moyen', items:[[lab[0], T.times[0].length ? mean(T.times[0]) : null, '#fb923c'], [lab[1], T.times[1].length ? mean(T.times[1]) : null, '#38bdf8']]}],
-          rows:[['Cycles par minute', fr1(cpm()), '#4ade80'], ['Changements réussis', String(T.flips)], ['Erreurs', String(T.err)], ['Durée', Math.round(T.el) + ' s'], ['Relief', p.rel + '′']],
+          rows:[['Cycles par minute', fr1(cpm()), '#4ade80'], ['Changements réussis', String(T.flips)], ['Erreurs', String(T.err)], ['Durée', Math.round(T.el) + ' s'], ['Relief', p.rel + '″']],
           note:'Chaque bonne réponse prouve la fusion (anneau visible seulement en relief). Accommodation fixe dans le casque.'};
       },
     };
@@ -4013,8 +4063,8 @@ const SAY = {
   dva: p => p.mode === 'test' ? 'Regardez le point noir au centre du carton blanc. Un E va apparaître très brièvement. Indiquez dans quelle direction pointent ses branches : en haut, en bas, à gauche ou à droite, avec les flèches, le joystick, ou à voix haute. Dans la première partie, gardez la tête immobile.' : `Bougez la tête en faisant ${p.axis === 'yaw' ? 'non' : 'oui'}, au rythme du métronome, sans quitter le point des yeux. Quand un E apparaît, indiquez dans quelle direction pointent ses branches.`,
   posture: p => ({bilan:'Restez debout, pieds joints, bras le long du corps, et regardez droit devant vous. Nous allons enchaîner plusieurs conditions. Je reste à côté de vous.', centre:'Restez debout, sans bouger les pieds. La bille suit les mouvements de votre corps : gardez-la dans le cercle vert par de petits ajustements. Tenez-vous d’abord droit et immobile quelques secondes.', lean:'Restez debout, sans décoller les pieds. Penchez doucement tout le corps pour amener la bille sur la cible jaune, tenez une seconde, puis revenez au centre. Tenez-vous d’abord droit et immobile quelques secondes.'})[p.mode],
   ppc: p => 'Regardez la petite cible devant vous. Elle va s’approcher lentement de votre nez. Gardez-la bien nette et unique le plus longtemps possible. Dès que vous la voyez double, appuyez, ou dites « double ». Ensuite elle s’éloigne : appuyez, ou dites « simple », dès que vous la revoyez unique.' + (p.filter !== 'none' ? ' Un œil voit la cible en rouge, c’est normal.' : ''),
-  fusion: p => 'Regardez le centre de la cible ronde et gardez-la unique. Vous voyez un rond rouge et une croix verte : si l’un des deux disparaît, dites-le. La cible va progressivement se dédoubler. Dès que vous la voyez double, appuyez, ou dites « double ». Ensuite, appuyez, ou dites « simple », dès qu’elle redevient unique.',
-  vfac: p => 'Regardez le point rouge au centre du carré de points. En fusionnant bien, vous allez voir un anneau en relief, ouvert d’un côté. Indiquez l’ouverture de l’anneau : en haut, en bas, à gauche ou à droite, avec les flèches, le joystick, ou à voix haute.' + (p.mode === 'flip' ? ' La cible va sauter : refaites la fusion le plus vite possible à chaque fois.' : p.mode === 'jump' ? ' La cible va passer de près à loin : refaites la fusion le plus vite possible.' : ' L’exercice devient plus difficile à chaque bonne réponse.'),
+  fusion: p => 'Regardez le centre de la cible et gardez-la unique. Vous voyez un rond rouge et une croix verte : si l’un des deux disparaît, dites-le. La cible va progressivement se dédoubler. Dès que vous la voyez double, appuyez, ou dites « double ». Ensuite, appuyez, ou dites « simple », dès qu’elle redevient unique.',
+  vfac: p => 'Regardez le point rouge au centre de la grande carte de points. En fusionnant bien, vous allez voir un anneau en relief, ouvert d’un côté. Indiquez l’ouverture de l’anneau : en haut, en bas, à gauche ou à droite, avec les flèches, le joystick, ou à voix haute.' + ({stereo:' Le relief va devenir de plus en plus fin : répondez même si vous n’êtes pas sûr.', flip:' La carte va sauter : refaites la fusion le plus vite possible à chaque fois.', jump:' La carte va passer de près à loin : refaites la fusion le plus vite possible.', ramp:' L’exercice devient plus difficile à chaque bonne réponse.'})[p.mode],
   brock: p => p.mode === 'jump' ? 'Regardez la perle qui s’allume. Vous devez voir deux cordons qui se croisent en X exactement sur cette perle. Appuyez brièvement quand vous voyez bien le X. Suivez la perle allumée à chaque changement.' : 'Regardez la perle rouge : vous devez voir deux cordons qui se croisent en X sur elle. Rapprochez-la de vous avec le joystick ou en la pinçant, en gardant le X sur la perle. Appuyez brièvement dès que le X se défait.',
   sort: p => ({color:'Prenez chaque objet et rangez-le dans le bac de la même couleur.', shape:'Prenez chaque objet et rangez-le dans le bac de la même forme.', switch:'Rangez chaque objet selon la règle affichée. Attention, la règle va changer en cours de route.'}[p.rule] || '') + handSay(p),
 };
