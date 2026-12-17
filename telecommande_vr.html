@@ -427,12 +427,12 @@ function renderSession(){
 
 /* ---------- Consignes et résultat ---------- */
 let lastSayN = null, pcVoice = null;
-// voix de l’ordinateur : choix enregistré dans ce navigateur ; les voix « Natural » / « Online » (Edge) sont les plus naturelles
+// voix de l’ordinateur : choix enregistré dans ce navigateur ; par défaut « Julie » si elle existe ; les voix « Natural » / « Online » (Edge) sont les plus naturelles
 const frV = x => Number(x).toFixed(2).replace('.', ',');
 let vRate = +(ls('vv_rate') || 0.95), vPitch = +(ls('vv_pitch') || 1);
 function pickPcVoice(){ try{ const all = speechSynthesis.getVoices(), v = all.filter(x => /^fr/i.test(x.lang)), want = ls('vv_voice');
   const nat = v.filter(x => /natural|online|neural/i.test(x.name));
-  pcVoice = v.find(x => x.name === want) || nat.find(x => /fr[-_]FR/i.test(x.lang)) || v.find(x => /fr[-_]FR/i.test(x.lang)) || v[0] || null;
+  pcVoice = v.find(x => x.name === want) || v.find(x => /julie/i.test(x.name)) || nat.find(x => /fr[-_]FR/i.test(x.lang)) || v.find(x => /fr[-_]FR/i.test(x.lang)) || v[0] || null;
   const sel = document.getElementById('voiceSel'); if (!sel) return;
   sel.innerHTML = v.length ? v.map(x => `<option value="${esc(x.name)}"${pcVoice && x.name === pcVoice.name ? ' selected' : ''}>${esc(x.name.replace(/^Microsoft\s+/, '').replace(/\s*-\s*French.*$/i, ''))} (${esc(x.lang)})${/natural|online|neural/i.test(x.name) ? ' — naturelle' : ''}</option>`).join('') : '<option value="">Aucune voix française sur cet ordinateur</option>';
   document.getElementById('voiceHint').textContent = v.length + ' voix française' + (v.length > 1 ? 's' : '') + ' disponible' + (v.length > 1 ? 's' : '') + (nat.length ? ' (dont ' + nat.length + ' naturelle' + (nat.length > 1 ? 's' : '') + ')' : ' — pour des voix plus naturelles, ouvrez la télécommande dans Microsoft Edge');
