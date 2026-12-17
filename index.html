@@ -4596,8 +4596,18 @@ function resetAll(){
   S.state = 'idle'; S.k = 0; loadScene(current, true); refreshButtons(); toast('Remise à zéro'); if (window.VV && window.VV.RC) window.VV.RC.push();
 }
 // Les consignes sont uniquement dites à voix haute (casque, ou ordinateur de la télécommande) : rien ne s'affiche devant le patient.
-function consigne(text, title){ if (!text) return; SAYQ.n++; SAYQ.text = text; SAYQ.until = G.voice ? performance.now() + (1 + text.split(/\s+/).length*0.38)*1000 : 0; GUIDE.onConsigne(); speakText(text); if (window.VV && window.VV.RC) window.VV.RC.push(); }
-function sayScene(hello){ const t = sceneSay(current); consigne(hello && G.guide && t ? optiHello() + ' ' + t : t); }
+// consignes en cours d’exercice, ton « drôle » : la consigne reste intacte et claire, Opti ajoute juste une petite phrase avant et parfois après ;
+// jamais pour les alertes de sécurité ni les mots très courts (ex. « À droite. » du repositionnement cervical)
+const OPTI_PRE = ['Hé, c’est Opti !', 'Bip ! Message d’Opti :', 'Opti à l’appareil !', 'Petite info de votre robot préféré :', 'Euh… c’est encore Opti.', 'Annonce officielle d’Opti :', 'Coucou, c’est moi !', 'Bip bip, nouvelle mission :', 'Pssst, c’est Opti.', 'Opti, en direct de la bulle :'];
+const OPTI_POST = ['C’est l’orthoptiste qui l’a dit !', 'Ordre du chef !', 'Je ne fais que transmettre.', 'Vous gérez !', 'Facile pour vous.', 'Promis, c’est pour la bonne cause.', 'Mes circuits croient en vous.', 'Je reste dans le coin.'];
+let optiRaw = false, optiLastPre = '', optiLastPost = '';
+function optiWrap(text){
+  if (optiRaw || G.tone === 'sober' || !G.guide || S.state === 'idle' || text.split(/\s+/).length < 4 || /attention|limite|assis|d[ée]placez|danger|arr[êe]tez/i.test(text)) return text;
+  let a; do { a = pick(OPTI_PRE); } while (a === optiLastPre); optiLastPre = a;
+  let b = ''; if (Math.random() < 0.55){ do { b = pick(OPTI_POST); } while (b === optiLastPost); optiLastPost = b; }
+  return a + ' ' + text + (b ? ' ' + b : ''); }
+function consigne(text, title){ if (!text) return; text = optiWrap(text); SAYQ.n++; SAYQ.text = text; SAYQ.until = G.voice ? performance.now() + (1 + text.split(/\s+/).length*0.38)*1000 : 0; GUIDE.onConsigne(); speakText(text); if (window.VV && window.VV.RC) window.VV.RC.push(); }
+function sayScene(hello){ const t = sceneSay(current); optiRaw = !!hello; consigne(hello && G.guide && t ? optiHello() + ' ' + t : t); optiRaw = false; }
 
 /* --- panneau d'information flottant (consigne, résultat, niveau) --- */
 const noteCv = document.createElement('canvas'); noteCv.width = 1024; noteCv.height = 520; const noteG = noteCv.getContext('2d');
@@ -4670,7 +4680,7 @@ function stopSession(reason='Arrêt progressif'){ if (S.state === 'idle' || S.st
 function killSession(reason='Arrêt immédiat'){ if (S.state === 'idle') return; if (S.state === 'countdown'){ S.state = 'idle'; S.k = 0; refreshButtons(); return; } S.reason = reason; S.k = 0; finish(); }
 function finish(){ S.state = 'idle'; S.k = 0; refreshButtons(); const res = showResult(); toast(res ? 'Séance terminée — résultat sur la télécommande' : 'Séance terminée');
   // Opti revient pour conclure (sauf remise à zéro)
-  if (G.voice && S.reason !== 'Remise à zéro'){ GUIDE.markEnd(); consigne(optiEnd(res, S.reason)); } }
+  if (G.voice && S.reason !== 'Remise à zéro'){ GUIDE.markEnd(); optiRaw = true; consigne(optiEnd(res, S.reason)); optiRaw = false; } }
 /* --- phrases d’Opti : accueil au début, conclusion à la fin --- */
 let optiN = 0;
 // ton « drôle » : petit robot surexcité et un peu vantard, jamais moqueur envers le patient ; les consignes elles-mêmes restent sobres
@@ -4980,7 +4990,7 @@ const GUIDE = (() => {
   const bin = () => { const d = SCENES[current]; return !!(d && d.cat === CAT_B); };
   return {
     // la voix peut venir du casque (ttsOK) ou de l’ordinateur de la télécommande (casque sans voix française) : dans ce cas on se cale sur les signaux renvoyés par la télécommande, sinon sur la durée estimée
-    onConsigne(){ st.allow = !bin() || st.first || st.end; st.first = false; st.end = false; const now = performance.now(), d = ttsOK ? 0 : 900; st.from = now + d; st.until = SAYQ.until + 400 + d; st.got = false; st.talk = false; },
+    onConsigne(){ st.allow = true; st.first = false; st.end = false; const now = performance.now(), d = ttsOK ? 0 : 900; st.from = now + d; st.until = SAYQ.until + 400 + d; st.got = false; st.talk = false; },
     markStart(){ st.first = true; },
     markEnd(){ st.end = true; },
     start(){ st.got = true; st.talk = true; st.lvl = 1; },
