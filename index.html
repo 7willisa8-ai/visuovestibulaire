@@ -123,6 +123,7 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
   </div>
   <label class="check"><input type="checkbox" id="optVoice" checked> Consignes dites à voix haute (exercices et tests)</label>
   <label class="check"><input type="checkbox" id="optGuide" checked> Personnage guide (Opti) pendant les consignes vocales</label>
+  <label>Ton d’Opti <select id="optTone"><option value="fun">Drôle (petit robot farceur)</option><option value="sober">Sobre</option></select></label>
   <label class="check"><input type="checkbox" id="optAdapt"> Progression automatique (exercices œil-main)</label>
   <div class="btns">
     <button class="btn primary" id="btnStart">Démarrer</button>
@@ -274,7 +275,7 @@ const rand = (a,b) => a + Math.random()*(b-a);
 const pick = a => a[(Math.random()*a.length)|0];
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 
-const G = {voice:true, guide:true, adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
+const G = {voice:true, guide:true, tone:'fun', adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
 try{ const q = localStorage.getItem('vv-quality'); if (q) G.quality = q; }catch(e){}
 const HIGH = () => G.quality === 'high';
 
@@ -4672,9 +4673,28 @@ function finish(){ S.state = 'idle'; S.k = 0; refreshButtons(); const res = show
   if (G.voice && S.reason !== 'Remise à zéro'){ GUIDE.markEnd(); consigne(optiEnd(res, S.reason)); } }
 /* --- phrases d’Opti : accueil au début, conclusion à la fin --- */
 let optiN = 0;
-function optiHello(){ optiN++; return optiN === 1 ? pick(['Bonjour, c’est Opti ! Je vais vous guider pendant les exercices.', 'Salut, c’est Opti ! Je vais vous guider tout au long de l’exercice.'])
+// ton « drôle » : petit robot surexcité et un peu vantard, jamais moqueur envers le patient ; les consignes elles-mêmes restent sobres
+const OPTI_FUN = {
+  hello1:['Bip bip ! Bonjour, humain ! Ici Opti, robot guide de compétition : batterie à quatre-vingt-dix-neuf pour cent, bonne humeur à cent pour cent. Je vais vous guider !',
+    'Salut ! C’est moi, Opti ! Petit, brillant, et accessoirement le meilleur robot de ce cabinet. Suivez le guide !',
+    'Système Opti en ligne ! Antennes déployées, circuits chauds, sourire chargé. Je vous guide, c’est parti !'],
+  hello:['Re-bonjour ! Oui, c’est encore moi. Je suis un peu collant, c’est écrit dans mon code.',
+    'Opti est de retour ! Vous m’avez manqué. Enfin je crois, je n’ai pas encore installé les émotions.',
+    'Exercice suivant ! Mes capteurs détectent un talent anormalement élevé. Ou alors c’est un bug. On vérifie ?',
+    'Encore moi ! Je ne prends jamais de pause, c’est l’avantage d’être une petite boîte de conserve.',
+    'Opti, le retour ! Même antenne, même enthousiasme, aucune mise à jour nécessaire.'],
+  endRes:['Et c’est terminé ! Performance enregistrée, analysée, et probablement magnifique. Ne bougez pas, votre orthoptiste va vous communiquer les résultats.',
+    'Mission accomplie ! Je danserais bien, mais je n’ai pas de jambes. Restez bien en place, votre orthoptiste va vous donner vos résultats.',
+    'Fin de l’exercice ! Mes circuits applaudissent très fort. Ne bougez pas, votre orthoptiste va vous communiquer les résultats.'],
+  end:['Exercice terminé ! Vous avez été formidable, et je suis un robot, je ne mens jamais. Enfin presque jamais. Ne bougez pas, votre orthoptiste va venir vous voir.',
+    'Et voilà ! Bien joué, humain. Je note ça dans mon disque dur des grands moments. Restez en place, votre orthoptiste arrive.',
+    'Terminé ! Niveau de réussite : excellent. Niveau de modestie du robot : très bas. Ne bougez pas, votre orthoptiste va venir vous voir.'],
+  stop:['Oh, on s’arrête ici ! Tout va bien, restez tranquille et ne bougez pas, votre orthoptiste arrive.',
+    'Petite pause imprévue ! Restez bien en place, votre orthoptiste arrive. Moi, je garde la position, je suis très doué pour ça.'] };
+function optiHello(){ optiN++; if (G.tone !== 'sober') return pick(optiN === 1 ? OPTI_FUN.hello1 : OPTI_FUN.hello); return optiN === 1 ? pick(['Bonjour, c’est Opti ! Je vais vous guider pendant les exercices.', 'Salut, c’est Opti ! Je vais vous guider tout au long de l’exercice.'])
   : pick(['C’est encore Opti, on continue ensemble.', 'Opti est de retour ! Je vous guide.', 'On passe à la suite, je suis là pour vous guider.']); }
 function optiEnd(res, reason){
+  if (G.tone !== 'sober') return pick(reason === 'Arrêt immédiat' ? OPTI_FUN.stop : res ? OPTI_FUN.endRes : OPTI_FUN.end);
   if (reason === 'Arrêt immédiat') return pick(['On s’arrête là. Ne bougez pas, votre orthoptiste arrive.', 'L’exercice est interrompu. Restez bien en place, votre orthoptiste va s’occuper de vous.']);
   const bravo = pick(['Bien joué !', 'Bravo !', 'Beau travail !', 'Très bien !']);
   return res ? pick([`L’exercice est terminé. ${bravo} Ne bougez pas, votre orthoptiste va vous communiquer les résultats.`, `C’est fini, ${bravo.toLowerCase().replace(' !', '')} ! Restez bien en place, votre orthoptiste va vous donner vos résultats.`])
@@ -4777,6 +4797,7 @@ $('#optVol').oninput = e => { G.vol = Number(e.target.value); $('#optVolOut').te
 $('#optMetro').onchange = e => { G.metro = e.target.value; ensureAudio(); };
 $('#optHud').onchange = e => G.hud = e.target.checked;
 $('#optGuide').onchange = e => { G.guide = e.target.checked; };
+$('#optTone').onchange = e => { G.tone = e.target.value; };
 $('#optVoice').onchange = e => { G.voice = e.target.checked; if (!G.voice) try{ speechSynthesis.cancel(); }catch(err){} };
 $('#optAdapt').onchange = e => { G.adapt = e.target.checked; ADAPT.win = []; };
 $('#optAuto').onchange = e => G.auto = e.target.checked;
@@ -5034,7 +5055,7 @@ const RC = (() => {
 
   const GMAP = { fix:['#optFix','change'], fixLetters:['#optFixLetters','change',1], mask:['#optMask','change'], maskDeg:['#optMaskDeg','input'], hemi:['#optHemi','change'],
     gain:['#optGain','input'], vol:['#optVol','input'], metro:['#optMetro','change'], duration:['#optDur','change'], delay:['#optDelay','change'],
-    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1], voice:['#optVoice','change',1], guide:['#optGuide','change',1], adapt:['#optAdapt','change',1] };
+    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1], voice:['#optVoice','change',1], guide:['#optGuide','change',1], tone:['#optTone','change'], adapt:['#optAdapt','change',1] };
 
   function catalog(){
     const scenes = {};
