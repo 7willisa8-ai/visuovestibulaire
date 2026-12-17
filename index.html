@@ -2296,7 +2296,7 @@ space: {
     const root = new THREE.Group(), mod = new THREE.Group(); mod.position.y = EYE; root.add(mod);
     // voile de sécurité (attaché à la tête) : s’assombrit quand la tête s’approche d’une paroi du module
     const head = new THREE.Group(), veil = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), new THREE.MeshBasicMaterial({color:0x000000, side:THREE.BackSide, transparent:true, opacity:0, depthTest:false, depthWrite:false, toneMapped:false})); veil.renderOrder = 9999; veil.visible = false; head.add(veil);
-    const modOff = new THREE.Vector3(), _hw = new THREE.Vector3(); let veilA = 0, blackT = 0, warnT = 0, wallD = 9;
+    const modOff = new THREE.Vector3(0, EYE, 0), _hw = new THREE.Vector3(); let veilA = 0, blackT = 0, warnT = 0, wallD = 9;
     const D = 1.05, HW = 0.7, Z1 = 4, Z0 = -7, L = Z1 - Z0, ZC = (Z1 + Z0)/2;
     // ---------- extérieur : Terre, nuages, atmosphère, soleil, étoiles ----------
     const space = new THREE.Group(); mod.add(space);
@@ -2432,10 +2432,12 @@ space: {
       onStart(){ pushes = 0; nextApp = rand(5, 9); },
       update(dt,k){
         t += dt;
-        q.setFromAxisAngle(AX[p.axis] || AX.roll, deg(p.rot)*k*dt); mod.quaternion.premultiply(q);
+        q.setFromAxisAngle(AX[p.axis] || AX.roll, deg(p.rot)*k*dt);
+        // la rotation se fait autour de la tête du patient (et non autour du centre du module) : il reste au même endroit dans le module, même s’il n’est pas parfaitement centré
+        camera.getWorldPosition(_hw); world.worldToLocal(_hw); modOff.sub(_hw).applyQuaternion(q).add(_hw); mod.quaternion.premultiply(q);
         qo.setFromAxisAngle(X, deg(p.orbit)*k*dt); space.quaternion.premultiply(qo);
         earth.rotation.x += (0.004 + deg(p.orbit)*0.25*k)*dt; clouds.rotation.x += (0.005 + deg(p.orbit)*0.27*k)*dt;
-        const dr = p.drift*k; mod.position.set(dr*Math.sin(t*0.31), EYE + dr*Math.sin(t*0.23 + 1.3), dr*0.8*Math.sin(t*0.17 + 2.1)).add(modOff);
+        const dr = p.drift*k; mod.position.set(dr*Math.sin(t*0.31), dr*Math.sin(t*0.23 + 1.3), dr*0.8*Math.sin(t*0.17 + 2.1)).add(modOff);
         const kk = 0.25 + 0.75*k;
         // tête et mains dans le repère du module
         mod.updateMatrix(); _inv.copy(mod.matrix).invert();
