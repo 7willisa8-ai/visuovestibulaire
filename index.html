@@ -3998,10 +3998,11 @@ maddox: {
 },
 /* ====================== ÉCRAN DE HESS-LANCASTER ====================== */
 hess: {
-  cat:CAT_B, name:'Écran de Hess-Lancaster (9 positions)', tag:'Rouge / vert dichoptique · pointage à la manette · schéma sur la télécommande', interactive:true,
-  info:'Version virtuelle du test de Lancaster : l’œil fixateur voit seulement un point rouge, l’autre œil voit seulement une croix verte, que le patient déplace en pointant avec la manette (ou la main). Il pose la croix verte sur le point rouge, puis valide (gâchette, pincement, ou « Valider » sur la télécommande). 9 positions du regard (centre puis 8 positions excentrées), puis on inverse les yeux. Tout est attaché à la tête : seuls les yeux bougent, la tête peut rester naturelle. La télécommande trace les deux schémas (œil gauche à gauche, œil droit à droite) avec la grille de 5°, et compare la surface des deux champs (le champ le plus petit oriente vers l’œil parétique). Les écarts sont ceux de l’œil qui voit la croix verte.',
+  cat:CAT_B, name:'Écran de Hess-Lancaster (champ central et périphérique)', tag:'Rouge / vert dichoptique · pointage à la manette · schéma sur la télécommande', interactive:true,
+  info:'Version virtuelle du test de Lancaster : l’œil fixateur voit seulement un point rouge, l’autre œil voit seulement une croix verte, que le patient déplace en pointant avec la manette (ou la main). Il pose la croix verte sur le point rouge, puis valide (gâchette, pincement, ou « Valider » sur la télécommande). Champ central (centre + 8 positions, 15° par défaut) puis, si choisi, champ périphérique (16 positions à 30°), qui fait apparaître les petites limitations et hyperactions invisibles dans le champ central ; puis on inverse les yeux. Tout est attaché à la tête : seuls les yeux bougent, la tête peut rester naturelle. La télécommande trace les deux schémas (œil gauche à gauche, œil droit à droite) avec la grille de 5° et le schéma normal en gris estompé, et compare la surface des deux champs (le champ le plus petit oriente vers l’œil parétique). Les écarts sont ceux de l’œil qui voit la croix verte.',
   params:[
-    {key:'ecc', label:'Excentricité des positions', unit:'°', min:10, max:20, step:5, value:15},
+    {key:'ecc', label:'Champ central : excentricité', unit:'°', min:10, max:20, step:5, value:15},
+    {key:'field', label:'Champs testés', type:'select', value:'both', options:[['both','Central + périphérique (25 positions par œil)'],['inner','Central seulement (9 positions par œil)']]},
     {key:'order', label:'Yeux', type:'select', value:'RL', options:[['RL','OD fixateur puis OG fixateur'],['R','OD fixateur seulement (schéma OG)'],['L','OG fixateur seulement (schéma OD)']]},
     {key:'bg', label:'Fond', type:'select', value:'dark', rebuild:true, options:[['dark','Gris foncé (conseillé)'],['room','Salle de rééducation']]},
   ],
@@ -4014,13 +4015,17 @@ hess: {
     const green = new THREE.Group(); for (const [w, h] of [[A(1.6), A(0.22)], [A(0.22), A(1.6)]]) green.add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color:0x22ff66, toneMapped:false})));
     head.add(red, green);
     const ORDER = [[0,0],[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
-    const NAMES = ['centre','haut','haut-droite','droite','bas-droite','bas','bas-gauche','gauche','haut-gauche'];
+    // champ périphérique : 16 positions sur le carré à 2 × l’excentricité centrale (30° par défaut), dans le sens des aiguilles d’une montre depuis le haut
+    const OUT = [[0,1],[0.5,1],[1,1],[1,0.5],[1,0],[1,-0.5],[1,-1],[0.5,-1],[0,-1],[-0.5,-1],[-1,-1],[-1,-0.5],[-1,0],[-1,0.5],[-1,1],[-0.5,1]];
+    const OE = () => Math.min(30, 2*p.ecc), POS = () => ORDER.map(([a, b]) => [a*p.ecc, b*p.ecc]).concat(p.field === 'inner' ? [] : OUT.map(([a, b]) => [a*OE(), b*OE()]));
+    const nm = i => { const [x, y] = POS()[i]; if (!x && !y) return 'centre'; const v = y > 0 ? 'haut' : y < 0 ? 'bas' : '', h = x > 0 ? 'droite' : x < 0 ? 'gauche' : ''; return (i >= 9 ? 'périphérique ' : '') + [v, h].filter(Boolean).join('-') + (i >= 9 ? ` (${fr1(Math.abs(x), 0)}°, ${fr1(Math.abs(y), 0)}°)` : ''); };
+    const NAMES = {length:0}; for (let i = 0; i < 25; i++) Object.defineProperty(NAMES, i, {get:() => nm(i)});
     const fixers = () => ({RL:['R','L'], R:['R'], L:['L']})[p.order] || ['R','L'];
     const T = {f:0, i:0, ph:'wait', t:0, g:{x:0, y:0}, has:false, res:{R:[], L:[]}};
     const fx = () => fixers()[T.f], other = f => f === 'R' ? 'L' : 'R';
     const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Vector3();
     const setEyes = () => { const f = fx(); if (!f) return; red.traverse(o => o.layers.set(f === 'L' ? 1 : 2)); green.traverse(o => o.layers.set(f === 'L' ? 2 : 1)); };
-    const tgt = () => { const [a, b] = ORDER[T.i]; return [a*p.ecc, b*p.ecc]; };
+    const tgt = () => POS()[T.i];
     const place = () => { const f = fx(); if (!f) return; const ipd = getIPD(), [x, y] = tgt();
       placeForEye(red, f, D, deg(x), deg(y), ipd); placeForEye(green, other(f), D, deg(T.g.x), deg(T.g.y), ipd); };
     // pointage : rayon de la manette / main exprimé dans le repère de la tête, intersecté avec l’écran à 1 m
@@ -4031,21 +4036,21 @@ hess: {
       T.g.x += (gx - T.g.x)*a; T.g.y += (gy - T.g.y)*a; T.has = true; };
     const nextFix = () => { T.f++; T.i = 0; if (!fx()){ T.ph = 'done'; endTest(); return; } setEyes(); T.ph = 'pause'; T.t = 0; consigne('On change d’œil. Même consigne : posez la croix verte sur le point rouge, puis validez.'); };
     const validate = () => { if (T.ph !== 'run' || T.t < 0.6 || !T.has) return; const [x, y] = tgt(); T.res[fx()][T.i] = [x, y, T.g.x, T.g.y]; blip(880, {to:1320, dur:0.1, gain:0.14});
-      T.i++; if (T.i >= ORDER.length) nextFix(); else { T.ph = 'run'; T.t = 0; } if (window.VV && window.VV.RC) window.VV.RC.push(); };
+      T.i++; if (T.i >= POS().length) nextFix(); else { if (T.i === 9) voiceOnly('Champ périphérique : les points sont plus loin, suivez-les avec les yeux.'); T.ph = 'run'; T.t = 0; } if (window.VV && window.VV.RC) window.VV.RC.push(); };
     const back = () => { if (T.i > 0){ T.i--; T.ph = 'run'; T.t = 0; } };
     const dev = r => [r[2] - r[0], r[3] - r[1]];
-    const area = pts => { const P = pts.slice(1).filter(Boolean); if (P.length < 8) return null; let s = 0; for (let i = 0; i < 8; i++){ const a = P[i], b = P[(i+1) % 8]; s += a[2]*b[3] - b[2]*a[3]; } return Math.abs(s)/2; };
+    const area = (pts, o = 1, n = 8) => { const P = pts.slice(o, o + n).filter(Boolean); if (P.length < n) return null; let s = 0; for (let i = 0; i < n; i++){ const a = P[i], b = P[(i+1) % n]; s += a[2]*b[3] - b[2]*a[3]; } return Math.abs(s)/2; };
     const dTxt = (dx, dy) => { const h = Math.abs(dx) < 0.5 ? '' : `${fr1(Math.abs(dx))}° ${dx > 0 ? 'à droite' : 'à gauche'}`, v = Math.abs(dy) < 0.5 ? '' : `${fr1(Math.abs(dy))}° ${dy > 0 ? 'en haut' : 'en bas'}`; return [h, v].filter(Boolean).join(', ') || 'aligné (< 0,5°)'; };
     const chartName = f => f === 'R' ? 'Œil gauche (OD fixateur)' : 'Œil droit (OG fixateur)';
-    const vz = () => ({type:'hess', title:'Écran de Hess-Lancaster', ecc:p.ecc, charts:[['L', T.res.R, 'Œil gauche (OD fixe)'], ['R', T.res.L, 'Œil droit (OG fixe)']].map(([e, pts, label]) => ({eye:e, label, pts:pts.map(r => r ? r.map(x => Math.round(x*10)/10) : null)}))});
+    const vz = () => ({type:'hess', title:'Écran de Hess-Lancaster', ecc:p.ecc, outer:p.field === 'inner' ? 0 : OE(), charts:[['L', T.res.R, 'Œil gauche (OD fixe)'], ['R', T.res.L, 'Œil droit (OG fixe)']].map(([e, pts, label]) => ({eye:e, label, pts:pts.map(r => r ? r.map(x => Math.round(x*10)/10) : null)}))});
     setEyes();
     return {
       root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, untimed:true, hideHands:true, _dbg:() => T,
       onStart(){ Object.assign(T, {f:0, i:0, ph:'wait', t:0, has:false, res:{R:[], L:[]}}); setEyes(); red.visible = green.visible = false; },
-      hud(){ return fx() ? `${fx() === 'R' ? 'OD' : 'OG'} fixe · ${T.i + 1}/9` : ''; },
+      hud(){ return fx() ? `${fx() === 'R' ? 'OD' : 'OG'} fixe · ${T.i + 1}/${POS().length}` : ''; },
       live(){ if (S.state === 'idle') return T.ph === 'done' ? 'Schémas terminés' : 'Prêt'; const f = fx(); if (!f) return 'Schémas terminés';
         const [x, y] = tgt(), d = [T.g.x - x, T.g.y - y];
-        return `${f === 'R' ? 'OD' : 'OG'} fixateur · position ${T.i + 1}/9 (${NAMES[T.i]}) · croix verte : ${T.has ? dTxt(d[0], d[1]) : 'pas de pointage détecté'}`; },
+        return `${f === 'R' ? 'OD' : 'OG'} fixateur · position ${T.i + 1}/${POS().length} (${NAMES[T.i]}) · croix verte : ${T.has ? dTxt(d[0], d[1]) : 'pas de pointage détecté'}`; },
       acts(){ return {layout:'row', hint:'Valider quand le patient a posé la croix verte sur le point rouge', list:[['ok','Valider la position','primary wide'],['back','Refaire la position précédente']]}; },
       onAct(a){ if (a === 'ok') validate(); else if (a === 'back') back(); },
       onKey(k){ if (k === 'enter'){ validate(); return true; } if (k === 'backspace'){ back(); return true; } return false; },
@@ -4066,8 +4071,10 @@ hess: {
           if (worst && worst.m >= 2) parts.push(`${chartName(f).split(' (')[0]} : écart maximal par rapport au centre en position ${NAMES[worst.i]} (${fr1(worst.m)}°)`); }
         if (!parts.length) return '';
         const aR = area(T.res.R), aL = area(T.res.L);
+        const oR = area(T.res.R, 9, 16), oL = area(T.res.L, 9, 16);
+        if (oR && oL){ const r = Math.min(oR, oL)/Math.max(oR, oL); parts.push(`champ périphérique : ${r > 0.9 ? 'comparable (rapport ' + fr1(r*100, 0) + ' %)' : 'plus petit ' + (oR < oL ? 'pour l’œil gauche' : 'pour l’œil droit') + ' (' + fr1(r*100, 0) + ' % de l’autre)'}`); }
         if (aR && aL){ const big = Math.max(aR, aL), sm = Math.min(aR, aL), r = sm/big; parts.push(`surface des champs : ${r > 0.9 ? 'comparable (rapport ' + fr1(r*100, 0) + ' %)' : 'champ ' + (aR < aL ? 'de l’œil gauche' : 'de l’œil droit') + ' plus petit (' + fr1(r*100, 0) + ' % de l’autre) — oriente vers cet œil'}`); }
-        parts.push(`positions à ${p.ecc}° ; écarts de l’œil qui voit la croix verte`); return parts.join(' · ');
+        parts.push(`champ central à ${p.ecc}°${p.field === 'inner' ? '' : ', périphérique à ' + OE() + '°'} ; écarts de l’œil qui voit la croix verte`); return parts.join(' · ');
       },
       resultViz(){ if (!T.res.R.length && !T.res.L.length) return null; return vz(); },
       liveViz(){ const v = vz(), f = fx(); if (f && T.ph !== 'done'){ const [x, y] = tgt(); v.cur = {eye:other(f), x, y, gx:Math.round(T.g.x*10)/10, gy:Math.round(T.g.y*10)/10, has:T.has}; v.title = 'Écran de Hess-Lancaster — en direct'; } return v; },

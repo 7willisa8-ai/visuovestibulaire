@@ -564,23 +564,29 @@ function drawViz(g, v, W, H){
       yy = H - 22*k - (lines.length - 1)*24*k; for (const l of lines){ txt(l, x0, yy, {f:F(17), c:'#64748b'}); yy += 24*k; } }
   }
   else if (v.type === 'hess'){
-    const ecc = v.ecc || 15, R = Math.max(30, ecc*2), pw = 520*k, ORD = [[0,0],[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
+    const ecc = v.ecc || 15, OU = v.outer || 0, MX = Math.max(0, ...(v.charts || []).flatMap(c => Object.values(c.pts || {}).filter(Boolean).flatMap(q => [Math.abs(q[2]), Math.abs(q[3])])), v.cur ? Math.max(Math.abs(v.cur.gx || 0), Math.abs(v.cur.gy || 0)) : 0),
+      R = Math.min(50, Math.ceil(Math.max(30, OU, ecc, MX)/5)*5 + 5), pw = 520*k, ORD = [[0,0],[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
+    const OUT = [[0,1],[0.5,1],[1,1],[1,0.5],[1,0],[1,-0.5],[1,-1],[0.5,-1],[0,-1],[-0.5,-1],[-1,-1],[-1,-0.5],[-1,0],[-1,0.5],[-1,1],[-0.5,1]];
     (v.charts || []).forEach((c, j) => { const x0 = 50*k + j*(pw + 60*k), y0 = top + 46*k, cx = x0 + pw/2, cy = y0 + pw/2, sc = pw/(2*R), X = a => cx + a*sc, Y = b => cy - b*sc;
       txt(c.label, cx, y0 - 14*k, {f:F(22,700), c:'#e2e8f0', a:'center'});
       g.fillStyle = '#0f1a2a'; g.fillRect(x0, y0, pw, pw);
       for (let d = -R; d <= R + 1e-6; d += 5){ g.strokeStyle = d === 0 ? '#475569' : (d % 15 === 0 ? '#2a3a50' : '#1a2536'); g.lineWidth = (d === 0 ? 2 : 1)*k; g.beginPath(); g.moveTo(X(d), Y(-R)); g.lineTo(X(d), Y(R)); g.moveTo(X(-R), Y(d)); g.lineTo(X(R), Y(d)); g.stroke(); }
       const ring = (f, col, w, dash) => { g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w*k; g.beginPath(); ORD.slice(1).forEach((o, i) => { const q = f(i + 1); if (!q) return; i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1])); }); g.closePath(); g.stroke(); g.setLineDash([]); };
-      ring(i => [ORD[i][0]*ecc, ORD[i][1]*ecc], '#64748b', 2, [8*k, 6*k]);
+      // schéma normal en gris estompé (champ central et périphérique)
+      const NR = 'rgba(148,163,184,.32)'; ring(i => [ORD[i][0]*ecc, ORD[i][1]*ecc], NR, 2.5);
+      if (OU){ g.strokeStyle = NR; g.lineWidth = 2*k; g.strokeRect(X(-OU), Y(OU), 2*OU*sc, 2*OU*sc); }
+      g.fillStyle = NR; ORD.map(o => [o[0]*ecc, o[1]*ecc]).concat(OU ? OUT.map(o => [o[0]*OU, o[1]*OU]) : []).forEach(q => { g.beginPath(); g.arc(X(q[0]), Y(q[1]), 5*k, 0, 7); g.fill(); });
       // Firebase peut renvoyer un tableau à trous sous forme d’objet : on normalise
       const P = Array.isArray(c.pts) ? c.pts : Object.keys(c.pts || {}).reduce((a, i) => (a[+i] = c.pts[i], a), []), col = c.eye === 'L' ? '#38bdf8' : '#fb923c';
       g.strokeStyle = col; g.lineWidth = 3*k; for (let i = 1; i <= 8; i++){ const a = P[i], b = P[i === 8 ? 1 : i + 1]; if (a && b){ g.beginPath(); g.moveTo(X(a[2]), Y(a[3])); g.lineTo(X(b[2]), Y(b[3])); g.stroke(); } }
+      g.lineWidth = 2*k; for (let i = 9; i <= 24; i++){ const a = P[i], b = P[i === 24 ? 9 : i + 1]; if (a && b){ g.beginPath(); g.moveTo(X(a[2]), Y(a[3])); g.lineTo(X(b[2]), Y(b[3])); g.stroke(); } }
       P.forEach(q => { if (!q) return; g.strokeStyle = 'rgba(226,232,240,.35)'; g.lineWidth = 1.5*k; g.beginPath(); g.moveTo(X(q[0]), Y(q[1])); g.lineTo(X(q[2]), Y(q[3])); g.stroke();
-        g.fillStyle = '#94a3b8'; g.beginPath(); g.arc(X(q[0]), Y(q[1]), 4*k, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(X(q[2]), Y(q[3]), 7*k, 0, 7); g.fill(); });
+        g.fillStyle = col; g.beginPath(); g.arc(X(q[2]), Y(q[3]), 7*k, 0, 7); g.fill(); });
       const cu = v.cur; if (cu && cu.eye === c.eye){ g.strokeStyle = '#facc15'; g.lineWidth = 3*k; g.beginPath(); g.arc(X(cu.x), Y(cu.y), 13*k, 0, 7); g.stroke();
         if (cu.has){ g.strokeStyle = '#f8fafc'; g.lineWidth = 2.5*k; g.beginPath(); g.moveTo(X(cu.gx) - 10*k, Y(cu.gy)); g.lineTo(X(cu.gx) + 10*k, Y(cu.gy)); g.moveTo(X(cu.gx), Y(cu.gy) - 10*k); g.lineTo(X(cu.gx), Y(cu.gy) + 10*k); g.stroke(); }
         txt('en cours', x0 + pw - 10*k, y0 + 22*k, {f:F(16,700), c:'#facc15', a:'right'}); }
       if (!P.filter(Boolean).length && !(cu && cu.eye === c.eye)) txt('non mesuré', cx, cy, {f:F(22), c:'#64748b', a:'center'});
-      txt(`grille 5° · positions à ${ecc}°`, cx, y0 + pw + 26*k, {f:F(16), c:'#64748b', a:'center'}); });
+      txt(`grille 5° · champ central ${ecc}°` + (OU ? ` · périphérique ${OU}°` : '') + ' · normal en gris', cx, y0 + pw + 26*k, {f:F(16), c:'#64748b', a:'center'}); });
   }
   else if (v.type === 'text'){
     let y = top + 30*k; const maxW = W - 2*P0 - 20*k;
