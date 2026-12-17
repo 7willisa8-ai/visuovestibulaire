@@ -431,7 +431,9 @@ function renderSay(){
   if (lastSayN === null || lastSayN > sy.n){ lastSayN = sy.n; return; }
   if (sy.n > lastSayN){ lastSayN = sy.n;
     // le casque n'a pas de voix française : l'ordinateur lit la consigne
-    if (!HS.tts && HS.g && HS.g.voice && 'speechSynthesis' in window){ try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(sy.text); if (pcVoice){ u.voice = pcVoice; u.lang = pcVoice.lang; } else u.lang = 'fr-FR'; u.rate = 0.95; speechSynthesis.speak(u); }catch(e){} } }
+    if (!HS.tts && HS.g && HS.g.voice && 'speechSynthesis' in window){ try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(sy.text); if (pcVoice){ u.voice = pcVoice; u.lang = pcVoice.lang; } else u.lang = 'fr-FR'; u.rate = 0.95;
+      // Opti (bulle du casque) suit la voix de l’ordinateur : début et fin de phrase envoyés au casque
+      const n = sy.n; u.onstart = () => { if (n === lastSayN) send({type:'tts', on:1}); }; u.onend = () => { if (n === lastSayN) send({type:'tts', on:0}); }; speechSynthesis.speak(u); }catch(e){} } }
 }
 /* ---------- graphiques de résultats (identiques dans le casque et sur la télécommande) ---------- */
 function drawViz(g, v, W, H){

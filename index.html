@@ -4947,7 +4947,8 @@ const GUIDE = (() => {
   const st = {talk:false, until:0, got:false, lvl:0, s:0, allow:true, first:false, t:0, hideAt:0};
   const bin = () => { const d = SCENES[current]; return !!(d && d.cat === CAT_B); };
   return {
-    onConsigne(){ st.allow = !bin() || st.first; st.first = false; st.until = SAYQ.until + 400; if (!st.got) st.talk = false; },
+    // la voix peut venir du casque (ttsOK) ou de l’ordinateur de la télécommande (casque sans voix française) : dans ce cas on se cale sur les signaux renvoyés par la télécommande, sinon sur la durée estimée
+    onConsigne(){ st.allow = !bin() || st.first; st.first = false; const now = performance.now(), d = ttsOK ? 0 : 900; st.from = now + d; st.until = SAYQ.until + 400 + d; st.got = false; st.talk = false; },
     markStart(){ st.first = true; },
     start(){ st.got = true; st.talk = true; st.lvl = 1; },
     end(){ st.talk = false; },
@@ -4956,7 +4957,7 @@ const GUIDE = (() => {
     update(dt){
       const now = performance.now();
       if (st.talk && now > st.until + 8000) st.talk = false;   // sécurité si la fin de phrase n’est jamais signalée
-      const speaking = G.voice && ttsOK && (st.got ? st.talk : now < st.until);
+      const speaking = G.voice && (st.got ? st.talk : now > (st.from || 0) && now < st.until);
       const want = G.guide && st.allow && speaking;
       st.s += ((want ? 1 : 0) - st.s)*Math.min(1, dt*(want ? 9 : (bin() ? 18 : 7)));
       bub.visible = st.s > 0.02; if (!bub.visible) return;
@@ -5081,6 +5082,7 @@ const RC = (() => {
       case 'hello': sendCatalog(); break;
       case 'say': sayScene(); break;
       case 'reset': resetAll(); break;
+      case 'tts': if (!ttsOK){ if (c.on) GUIDE.start(); else GUIDE.end(); } break;
       case 'act': if (inst && inst.onAct) inst.onAct(String(c.a)); break;
     }
   }
