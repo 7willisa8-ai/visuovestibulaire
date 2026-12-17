@@ -156,6 +156,8 @@ details details{margin-top:8px}
     <div class="result" id="resBox"><h2>Résultat du dernier exercice</h2><div id="resScene" style="font-size:12px;color:#86efac;margin-bottom:4px"></div>
       <canvas id="resViz" width="1200" height="700"></canvas><ul id="resList"></ul>
       <div class="resbtns"><button class="btn" id="btnResPng">Exporter l’image (PNG)</button><button class="btn" id="btnResTxt">Copier le texte</button></div></div>
+    <div class="result" id="sesBox"><h2>Rapport de séance</h2><div id="sesInfo" style="font-size:12px;color:#86efac;margin-bottom:6px"></div><ul id="sesList"></ul>
+      <div class="resbtns"><button class="btn" id="btnSesPrint">Rapport imprimable / PDF</button><button class="btn" id="btnSesTxt">Copier tout le texte</button><button class="btn" id="btnSesClr">Vider</button></div></div>
 
     <div class="needs">
       <h2>Intensité</h2>
@@ -561,6 +563,21 @@ function drawViz(g, v, W, H){
     if (v.note){ const words = v.note.split(' '); let line = '', yy = H - 70*k; g.font = F(17); const lines = []; for (const w of words){ const t = line ? line + ' ' + w : w; if (g.measureText(t).width > W - 2*P0 - 20*k && line){ lines.push(line); line = w; } else line = t; } if (line) lines.push(line);
       yy = H - 22*k - (lines.length - 1)*24*k; for (const l of lines){ txt(l, x0, yy, {f:F(17), c:'#64748b'}); yy += 24*k; } }
   }
+  else if (v.type === 'hess'){
+    const ecc = v.ecc || 15, R = Math.max(30, ecc*2), pw = 520*k, ORD = [[0,0],[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
+    (v.charts || []).forEach((c, j) => { const x0 = 50*k + j*(pw + 60*k), y0 = top + 46*k, cx = x0 + pw/2, cy = y0 + pw/2, sc = pw/(2*R), X = a => cx + a*sc, Y = b => cy - b*sc;
+      txt(c.label, cx, y0 - 14*k, {f:F(22,700), c:'#e2e8f0', a:'center'});
+      g.fillStyle = '#0f1a2a'; g.fillRect(x0, y0, pw, pw);
+      for (let d = -R; d <= R + 1e-6; d += 5){ g.strokeStyle = d === 0 ? '#475569' : (d % 15 === 0 ? '#2a3a50' : '#1a2536'); g.lineWidth = (d === 0 ? 2 : 1)*k; g.beginPath(); g.moveTo(X(d), Y(-R)); g.lineTo(X(d), Y(R)); g.moveTo(X(-R), Y(d)); g.lineTo(X(R), Y(d)); g.stroke(); }
+      const ring = (f, col, w, dash) => { g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w*k; g.beginPath(); ORD.slice(1).forEach((o, i) => { const q = f(i + 1); if (!q) return; i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1])); }); g.closePath(); g.stroke(); g.setLineDash([]); };
+      ring(i => [ORD[i][0]*ecc, ORD[i][1]*ecc], '#64748b', 2, [8*k, 6*k]);
+      const P = c.pts || [], col = c.eye === 'L' ? '#38bdf8' : '#fb923c';
+      if (P.length >= 9 && P.slice(1, 9).every(Boolean)) ring(i => [P[i][2], P[i][3]], col, 3);
+      P.forEach(q => { if (!q) return; g.strokeStyle = 'rgba(226,232,240,.35)'; g.lineWidth = 1.5*k; g.beginPath(); g.moveTo(X(q[0]), Y(q[1])); g.lineTo(X(q[2]), Y(q[3])); g.stroke();
+        g.fillStyle = '#94a3b8'; g.beginPath(); g.arc(X(q[0]), Y(q[1]), 4*k, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(X(q[2]), Y(q[3]), 7*k, 0, 7); g.fill(); });
+      if (!P.length) txt('non mesuré', cx, cy, {f:F(22), c:'#64748b', a:'center'});
+      txt(`grille 5° · positions à ${ecc}°`, cx, y0 + pw + 26*k, {f:F(16), c:'#64748b', a:'center'}); });
+  }
   else if (v.type === 'text'){
     let y = top + 30*k; const maxW = W - 2*P0 - 20*k;
     for (const l of (v.lines || [])){ g.font = F(26); const words = String(l).split(' '); let line = '';
@@ -571,15 +588,30 @@ function drawViz(g, v, W, H){
   g.restore();
 }
 
+/* ---------- rapport de séance (en mémoire de cette page uniquement, aucune donnée patient) ---------- */
+const SES = [];
+const hm = d => d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+function renderSes(){ $('#sesBox').classList.toggle('show', SES.length > 0); $('#sesInfo').textContent = SES.length + ' résultat' + (SES.length > 1 ? 's' : '') + ' depuis l’ouverture de la télécommande (rien n’est enregistré : fermer la page efface le rapport)';
+  $('#sesList').innerHTML = SES.map(o => `<li>${hm(o.t)} — ${esc(o.scene)}</li>`).join(''); }
+function sesText(){ const d = new Date(); return 'Rapport de séance — ' + d.toLocaleDateString('fr-FR') + '\n\n' + SES.map(o => `${hm(o.t)} — ${o.scene}\n` + o.text.split(' · ').map(x => '- ' + x).join('\n')).join('\n\n'); }
+function sesPrint(){ if (!SES.length) return; const w = window.open('', '_blank'); if (!w){ toast('Autorisez les fenêtres pour imprimer le rapport'); return; }
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 700; const d = new Date();
+  const items = SES.map(o => { let img = ''; if (o.viz){ drawViz(c.getContext('2d'), o.viz, 1200, 700); img = `<img src="${c.toDataURL('image/png')}">`; }
+    return `<section><h2>${hm(o.t)} — ${esc(o.scene)}</h2>${img}<ul>${o.text.split(' · ').map(x => '<li>' + esc(x) + '</li>').join('')}</ul></section>`; }).join('');
+  w.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Rapport de séance ${d.toLocaleDateString('fr-FR')}</title><style>body{font:14px system-ui,Segoe UI,Arial;color:#111;margin:24px}h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:18px 0 6px;color:#0f5132}img{width:100%;max-width:900px;border-radius:8px;display:block;margin:6px 0}section{break-inside:avoid;border-top:1px solid #ddd;padding-top:6px}li{margin:2px 0}.m{color:#666;font-size:12px}</style></head><body><h1>Rapport de séance</h1><div class="m">${d.toLocaleDateString('fr-FR')} · ${SES.length} exercice(s) · aucune donnée patient</div>${items}<script>setTimeout(() => print(), 400)<\/script></body></html>`);
+  w.document.close(); }
+
 /* ---------- résultat : graphique, export ---------- */
-let lastRes = 0, resCur = null;
+let lastRes = 0, resCur = null, resBase;
 function renderResult(){
+  if (resBase === undefined && online()) resBase = HS.result ? HS.result.n : null;   // résultat déjà présent à l’ouverture : pas dans le rapport
   const r = online() && HS.result; $('#resBox').classList.toggle('show', !!r); if (!r || r.n === lastRes) return; lastRes = r.n; resCur = r;
+  if (r.n !== resBase){ SES.push({scene:r.scene || 'Résultat', text:String(r.text), t:new Date(), viz:null, n:r.n}); renderSes(); }
   $('#resScene').textContent = r.scene || ''; $('#resList').innerHTML = String(r.text).split(' · ').map(x => '<li>' + esc(x) + '</li>').join('');
   const textViz = {type:'text', title:(r.scene || 'Résultat'), lines:String(r.text).split(' · ')};
   drawViz($('#resViz').getContext('2d'), textViz, 1200, 700);
   if (r.viz){ const n = r.n; let tries = 0;
-    const get = async () => { try{ const x = await (await fetch(base() + '/res.json', {cache:'no-store'})).json(); if (x && x.n === n && x.viz && resCur === r){ drawViz($('#resViz').getContext('2d'), x.viz, 1200, 700); return; } }catch(e){}
+    const get = async () => { try{ const x = await (await fetch(base() + '/res.json', {cache:'no-store'})).json(); if (x && x.n === n && x.viz && resCur === r){ drawViz($('#resViz').getContext('2d'), x.viz, 1200, 700); const se = SES.find(o => o.n === n); if (se) se.viz = x.viz; return; } }catch(e){}
       if (++tries < 8 && resCur === r) setTimeout(get, 700); };
     get(); }
 }
@@ -599,6 +631,9 @@ function exportCanvas(){
   return c;
 }
 $('#btnResPng').onclick = () => { if (!resCur) return; exportCanvas().toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${slug(resCur.scene)}_${stamp()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Image exportée'); }, 'image/png'); };
+$('#btnSesPrint').onclick = sesPrint;
+$('#btnSesTxt').onclick = async () => { if (!SES.length) return; try{ await navigator.clipboard.writeText(sesText()); toast('Rapport copié'); }catch(e){ toast('Copie impossible dans ce navigateur'); } };
+$('#btnSesClr').onclick = () => { if (!SES.length) return; SES.length = 0; renderSes(); toast('Rapport vidé'); };
 $('#btnResTxt').onclick = async () => { if (!resCur) return; const t = (resCur.scene ? resCur.scene + '\n' : '') + String(resCur.text).split(' · ').map(x => '- ' + x).join('\n'); try{ await navigator.clipboard.writeText(t); toast('Texte copié'); }catch(e){ toast('Copie impossible dans ce navigateur'); } };
 
 /* ---------- suivi en direct et réponses du patient ---------- */

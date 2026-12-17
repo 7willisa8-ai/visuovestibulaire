@@ -3282,6 +3282,7 @@ dva: {
     {key:'per', label:'E par ligne (bilan)', type:'select', value:'3', options:[['3','3 — rapide'],['5','5 — type ETDRS']]},
     {key:'size', label:'Taille du E (entraînement)', unit:'logMAR', min:0.3, max:1.3, step:0.1, value:0.8, levels:[1.1,1.0,0.9,0.8,0.7]},
     {key:'metro', label:'Métronome', unit:'bat./s', min:0, max:4, step:0.5, value:2, hint:'2 battements par seconde = un aller-retour de tête par seconde'},
+    {key:'vor', label:'Entraînement : stabilisation', type:'select', value:'x1', options:[['x1','VOR ×1 — carton fixe'],['x2','VOR ×2 — le carton se déplace en sens inverse de la tête']]},
     EXBG, EXBGS,
   ],
   build(p){
@@ -3340,7 +3341,7 @@ dva: {
       root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, _dbg:() => ({T, R, vel}),
       get untimed(){ return p.mode === 'test'; },
       deskTip(ro, rd){ return planeHit(pad, ro, rd, 0.5); },
-      onStart(){ Object.assign(T, {blk: p.mode === 'test' ? newBlock('static', 0.8) : null, ph:'wait', t:0, still:0, vels:[], st:null, dy:null, slowT:0, peak:0}); R.n = 0; R.ok = 0; ST.reset(); eM.visible = false; dot.visible = true; setPad(false); },
+      onStart(){ T.y0 = HT.yaw; T.p0 = HT.pitch; Object.assign(T, {blk: p.mode === 'test' ? newBlock('static', 0.8) : null, ph:'wait', t:0, still:0, vels:[], st:null, dy:null, slowT:0, peak:0}); R.n = 0; R.ok = 0; ST.reset(); eM.visible = false; dot.visible = true; setPad(false); },
       hud(){ return p.mode === 'train' ? `✓${R.ok}/${R.n}` : T.blk ? `${T.blk.type === 'static' ? 'statique' : 'dynamique'} · ligne ${fr1(T.blk.L)}` : ''; },
       live(){ if (S.state === 'idle') return T.dy ? 'Bilan terminé' : 'Prêt';
         const tail = ` · tête ${Math.round(Math.abs(vel))} °/s (seuil ${p.vmin})` + (T.ph === 'answer' ? ' · en attente de la réponse' : '');
@@ -3354,6 +3355,11 @@ dva: {
         let dy = HT.yaw - pY; if (dy > Math.PI) dy -= 2*Math.PI; else if (dy < -Math.PI) dy += 2*Math.PI;
         const raw = r2d((p.axis === 'yaw' ? dy : HT.pitch - pP)/Math.max(dt, 1e-3)); pY = HT.yaw; pP = HT.pitch; vel += (raw - vel)*Math.min(1, dt/0.03);
         const av = Math.abs(vel), run = S.state === 'running';
+        // VOR ×2 : le carton se déplace en sens inverse de la tête (même vitesse angulaire) -> les yeux doivent tourner deux fois plus
+        if (run && p.mode === 'train' && p.vor === 'x2' && T.y0 != null){ let a = HT.yaw - T.y0; if (a > Math.PI) a -= 2*Math.PI; else if (a < -Math.PI) a += 2*Math.PI;
+          const ya = p.axis === 'yaw' ? clamp(-a, -0.8, 0.8) : 0, pe = p.axis === 'pitch' ? clamp(-(HT.pitch - T.p0), -0.6, 0.6) : 0;
+          card.position.set(-Math.sin(ya)*Math.cos(pe)*D, EYE + Math.sin(pe)*D, -Math.cos(ya)*Math.cos(pe)*D); card.rotation.set(pe, ya, 0, 'YXZ'); }
+        else if (card.position.x !== 0 || card.position.y !== EYE){ card.position.set(0, EYE, -D); card.rotation.set(0, 0, 0); }
         if (!run){ eM.visible = false; dot.visible = true; return; }
         T.t += dt;
         if (border.material.color.getHex() !== 0x334155 && T.t > 0.35) border.material.color.set(0x334155);
@@ -3381,7 +3387,7 @@ dva: {
         }
       },
       taskResult(){
-        if (p.mode === 'train'){ if (!R.n) return ''; return `AVD — entraînement (${axisTxt}, E ${fr1(p.size)} logMAR, ≥ ${p.vmin} °/s, ${p.flash} ms) : ${R.ok}/${R.n} réponses justes (${Math.round(100*R.ok/R.n)} %) · vitesse moyenne de la tête aux présentations ${Math.round(mean(T.vels))} °/s`; }
+        if (p.mode === 'train'){ if (!R.n) return ''; return `AVD — entraînement ${p.vor === 'x2' ? 'VOR ×2' : 'VOR ×1'} (${axisTxt}, E ${fr1(p.size)} logMAR, ≥ ${p.vmin} °/s, ${p.flash} ms) : ${R.ok}/${R.n} réponses justes (${Math.round(100*R.ok/R.n)} %) · vitesse moyenne de la tête aux présentations ${Math.round(mean(T.vels))} °/s`; }
         const st = T.st || (T.blk && T.blk.type === 'static' && T.blk.best != null ? score(T.blk) : null), dy = T.dy || (T.blk && T.blk.type === 'dynamic' && T.blk.best != null ? score(T.blk) : null);
         if (!st && !dy) return '';
         const parts = ['Acuité statique ' + (st ? scoreTxt(st) : 'non mesurée'), 'acuité dynamique ' + (dy ? scoreTxt(dy) : 'non mesurée')];
@@ -3619,7 +3625,7 @@ ppc: {
       onStart(){ Object.assign(T, {i:0, ph:'wait', t:0, d:p.start, res:[], cur:null}); setD(); },
       hud(){ return `mesure ${Math.min(N, T.i + 1)}/${N}`; },
       live(){ if (S.state === 'idle') return T.res.length ? 'Mesures terminées' : 'Prêt';
-        const last = T.res.length ? ` · dernière : rupture ${fmtCm(T.res[T.res.length-1].br)}, récupération ${T.res[T.res.length-1].rec != null ? fmtCm(T.res[T.res.length-1].rec) : '—'}` : '';
+        const last = T.res.length ? ` · dernière : rupture ${T.res[T.res.length-1].br != null ? fmtCm(T.res[T.res.length-1].br) : 'non atteinte'}, récupération ${T.res[T.res.length-1].rec != null ? fmtCm(T.res[T.res.length-1].rec) : '—'}` : '';
         return `Mesure ${Math.min(N, T.i + 1)}/${N} · cible à ${fmtCm(T.d)} · ` + ({wait:'en attente', in:'approche', hold:'rupture notée', out:'s’éloigne', reset:'retour'})[T.ph] + last; },
       acts(){ return {layout:'row', list:[['dbl','Voit double (rupture)','primary'],['sgl','Revoit simple (récupération)']]}; },
       onAct(a){ if ((a === 'dbl' && T.ph === 'in') || (a === 'sgl' && T.ph === 'out')) press(); },
@@ -3903,6 +3909,238 @@ brock: {
       resultViz(){
         if (p.mode === 'jump' || !T.brk.length) return null;
         return {type:'bars', title:'Cordon de Brock — perle à rapprocher', unit:'cm', groups:[{label:'Distance où le X se défait', items:T.brk.map((x, i) => ['Essai ' + (i+1), x, '#fb923c']).concat([['Moyenne', mean(T.brk), '#facc15']])}], rows:[['Plus proche tenue', fmtCm(Math.min(...T.brk)), '#4ade80'], ['Essais', String(T.brk.length)]], note:'Distances depuis le plan des yeux.'};
+      },
+    };
+  }
+},
+/* ====================== PHORIE — BAGUETTE DE MADDOX VIRTUELLE ====================== */
+maddox: {
+  cat:CAT_B, name:'Phorie — baguette de Maddox virtuelle', tag:'Raie rouge à aligner sur le point lumineux · près / loin · horizontale et verticale', interactive:true,
+  info:'Équivalent virtuel de la baguette de Maddox : un œil voit seulement un point lumineux, l’autre seulement une raie rouge ; la fusion est rompue, et l’écart perçu entre la raie et le point traduit la phorie. Le patient ramène la raie sur le point avec le joystick (ou vous, avec les flèches de la télécommande), puis valide (gâchette, pincement, ou « Valider »). La raie repart à chaque mesure d’une position au hasard. Mesure horizontale (raie verticale : ésophorie / exophorie) et verticale (raie horizontale : hyperphorie droite / gauche), de près (40 cm) ou de loin (3 m). Résultat en dioptries prismatiques, moyenne de plusieurs mesures. Fond noir conseillé. Accommodation fixe dans le casque : la phorie de près peut différer de la mesure en cabinet.',
+  params:[
+    {key:'dist', label:'Distance', type:'select', value:'far', rebuild:true, options:[['far','Loin (3 m)'],['near','Près (40 cm)']]},
+    {key:'meas', label:'Mesures', type:'select', value:'HV', options:[['HV','Horizontale puis verticale'],['H','Horizontale seulement'],['V','Verticale seulement']]},
+    {key:'rod', label:'Baguette (raie rouge) devant', type:'select', value:'R', rebuild:true, options:[['R','Œil droit'],['L','Œil gauche']]},
+    {key:'trials', label:'Mesures par direction', unit:'', min:1, max:5, step:1, value:3},
+    {key:'bg', label:'Fond', type:'select', value:'dark', rebuild:true, options:[['dark','Noir (conseillé)'],['room','Salle de rééducation']]},
+  ],
+  build(p){
+    const root = new THREE.Group(), head = new THREE.Group();
+    const E = p.bg === 'room' ? exEnv(root, {bg:'room'}) : {bg:new THREE.Color(0x000000), fog:null, env:null, exposure:1, upd(){}};
+    const D = p.dist === 'near' ? 0.4 : 3, rod = p.rod === 'L' ? 'L' : 'R', free = rod === 'R' ? 'L' : 'R';
+    const A = a => D*Math.tan(deg(a));
+    // point lumineux (œil sans baguette)
+    const light = new THREE.Group(); light.add(new THREE.Mesh(new THREE.SphereGeometry(A(0.22), 16, 12), new THREE.MeshBasicMaterial({color:0xffffff, toneMapped:false})));
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(), color:0xfff1c4, transparent:true, depthWrite:false, toneMapped:false})); halo.scale.setScalar(A(1.6)); light.add(halo);
+    eyeOnly(light, free); head.add(light);
+    // raie rouge (œil avec baguette)
+    const streak = new THREE.Group(), sM = new THREE.Mesh(new THREE.PlaneGeometry(A(0.3), A(70)), new THREE.MeshBasicMaterial({color:0xff2a1a, toneMapped:false, transparent:true, opacity:0.95, side:THREE.DoubleSide}));
+    const sGlow = new THREE.Mesh(new THREE.PlaneGeometry(A(1.1), A(70)), new THREE.MeshBasicMaterial({color:0xff2a1a, toneMapped:false, transparent:true, opacity:0.25, depthWrite:false, side:THREE.DoubleSide}));
+    streak.add(sGlow, sM); eyeOnly(streak, rod); head.add(streak);
+    const plan = () => ({HV:['H','V'], H:['H'], V:['V']})[p.meas] || ['H','V'];
+    const N = () => Math.max(1, p.trials|0);
+    const T = {k:0, ph:'wait', t:0, P:0, res:{H:[], V:[]}, rate:0};
+    const dir = () => plan()[T.k];
+    const apply = () => { const ipd = getIPD(), a = Math.atan(T.P/100), v = dir() === 'V';
+      placeForEye(light, free, D, 0, 0, ipd); placeForEye(streak, rod, D, v ? 0 : a, v ? a : 0, ipd); streak.rotateZ(v ? Math.PI/2 : 0); };
+    const newTrial = () => { const n = T.res[dir()].length, s = n % 2 ? -1 : 1; T.P = s*(dir() === 'V' ? rand(3, 6) : rand(7, 14)); T.ph = 'run'; T.t = 0; apply(); };
+    // conversion : décalage de la raie au moment de l’alignement -> phorie
+    const phoria = (d, P) => d === 'H' ? (rod === 'R' ? -P : P) : (rod === 'R' ? P : -P);   // H : + = éso ; V : + = hyper droite
+    const txtH = x => Math.abs(x) < 1 ? 'orthophorie (< 1 Δ)' : (x > 0 ? 'ésophorie ' : 'exophorie ') + fmtD(Math.round(Math.abs(x)*2)/2);
+    const txtV = x => Math.abs(x) < 0.5 ? 'pas de phorie verticale (< 0,5 Δ)' : (x > 0 ? 'hyperphorie droite ' : 'hyperphorie gauche ') + fmtD(Math.round(Math.abs(x)*2)/2);
+    const validate = () => { if (T.ph !== 'run' || T.t < 0.6) return; const d = dir(); T.res[d].push(phoria(d, T.P)); blip(880, {to:1320, dur:0.12, gain:0.14});
+      if (T.res[d].length >= N()){ T.k++; if (T.k >= plan().length){ T.ph = 'done'; endTest(); } else { T.ph = 'pause'; T.t = 0; consigne('Maintenant la raie est horizontale. Amenez-la sur le point lumineux, puis validez.'); } }
+      else { T.ph = 'gap'; T.t = 0; }
+      if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const nudge = s => { if (T.ph === 'run'){ T.P = clamp(T.P + s*0.5, -30, 30); apply(); } };
+    const mean2 = a => a.length ? mean(a) : null;
+    return {
+      root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, untimed:true, near:0.02, hideHands:true, _dbg:() => T,
+      onStart(){ Object.assign(T, {k:0, ph:'wait', t:0, P:0, res:{H:[], V:[]}}); light.visible = streak.visible = false; },
+      hud(){ return dir() ? `${dir()} ${T.res[dir()].length + 1}/${N()}` : ''; },
+      live(){ if (S.state === 'idle') return T.ph === 'done' ? 'Mesures terminées' : 'Prêt';
+        const d = dir(); if (!d) return 'Mesures terminées';
+        const last = T.res[d].length ? ' · dernière : ' + (d === 'H' ? txtH : txtV)(T.res[d][T.res[d].length - 1]) : '';
+        return `${d === 'H' ? 'Horizontale' : 'Verticale'} · mesure ${Math.min(N(), T.res[d].length + 1)}/${N()} · raie à ${fmtD(Math.round(Math.abs(T.P)*2)/2)} du point` + (T.ph === 'run' ? ' (le patient ajuste)' : '') + last; },
+      acts(){ const v = dir() === 'V'; return {layout:'row', hint:'Déplacer la raie (pas de 0,5 Δ), puis valider quand le patient la voit sur le point', list: v ? [['m','↓ Raie plus bas'],['p','↑ Raie plus haut'],['ok','Valider','primary']] : [['m','← Raie à gauche'],['p','Raie à droite →'],['ok','Valider','primary']]}; },
+      onAct(a){ if (a === 'm') nudge(-1); else if (a === 'p') nudge(1); else if (a === 'ok') validate(); },
+      onKey(k){ const v = dir() === 'V'; if ((!v && k === 'arrowleft') || (v && k === 'arrowdown')){ nudge(-1); return true; } if ((!v && k === 'arrowright') || (v && k === 'arrowup')){ nudge(1); return true; } if (k === 'enter'){ validate(); return true; } return false; },
+      update(dt, k){
+        E.upd(dt, k);
+        if (S.state !== 'running'){ light.visible = streak.visible = false; return; }
+        T.t += dt; light.visible = true; streak.visible = T.ph === 'run';
+        if (T.ph === 'wait' || T.ph === 'pause'){ if (!sayBusy() && T.t > 0.8) newTrial(); else apply(); return; }
+        if (T.ph === 'gap'){ if (T.t > 0.7) newTrial(); return; }
+        if (T.ph !== 'run') return;
+        // joystick : vitesse progressive (fin près du centre du stick)
+        let ax = 0; for (const e of IN.eff){ if (!e.active || !e.src || !e.src.gamepad) continue; const a = dir() === 'V' ? -e.ax.y : e.ax.x; if (Math.abs(a) > Math.abs(ax)) ax = a; }
+        if (Math.abs(ax) > 0.12){ const m = (Math.abs(ax) - 0.12)/0.88; T.P = clamp(T.P + Math.sign(ax)*(0.6 + 7*m*m)*dt, -30, 30); }
+        apply();
+        if (anyPress()) validate();
+      },
+      taskResult(){
+        const h = mean2(T.res.H), v = mean2(T.res.V); if (h == null && v == null) return '';
+        const sp = a => a.length > 1 ? ` (mesures : ${a.map(x => fr1(x)).join(' ; ')} Δ, étendue ${fr1(Math.max(...a) - Math.min(...a))} Δ)` : '';
+        const parts = [`Phorie à la baguette de Maddox virtuelle, ${p.dist === 'near' ? 'de près (40 cm)' : 'de loin (3 m)'}, raie devant l’${rod === 'R' ? 'œil droit' : 'œil gauche'}`];
+        if (h != null) parts.push('horizontale : ' + txtH(h) + sp(T.res.H));
+        if (v != null) parts.push('verticale : ' + txtV(v) + sp(T.res.V));
+        parts.push('signes : + = ésophorie / hyperphorie droite ; accommodation fixe dans le casque'); return parts.join(' · ');
+      },
+      resultViz(){
+        const h = mean2(T.res.H), v = mean2(T.res.V); if (h == null && v == null) return null; const G = [];
+        if (h != null) G.push({label:'Horizontale — ' + txtH(h), items:T.res.H.map((x, i) => ['Mesure ' + (i+1) + (x >= 0 ? ' (éso)' : ' (exo)'), Math.abs(x), x >= 0 ? '#fb923c' : '#38bdf8']).concat([['Moyenne', Math.abs(h), '#facc15']])});
+        if (v != null) G.push({label:'Verticale — ' + txtV(v), items:T.res.V.map((x, i) => ['Mesure ' + (i+1) + (x >= 0 ? ' (HD)' : ' (HG)'), Math.abs(x), '#a78bfa']).concat([['Moyenne', Math.abs(v), '#facc15']])});
+        return {type:'bars', title:'Phorie — baguette de Maddox virtuelle', unit:'Δ', groups:G, rows:[['Distance', p.dist === 'near' ? '40 cm' : '3 m'], ['Raie rouge devant', rod === 'R' ? 'OD' : 'OG'], ['Fond', p.bg === 'room' ? 'salle visible' : 'noir']],
+          note:'Valeurs en dioptries prismatiques ; éso / HD = barres orange ou violettes, exo = barres bleues. Accommodation fixe dans le casque.'};
+      },
+    };
+  }
+},
+/* ====================== ÉCRAN DE HESS-LANCASTER ====================== */
+hess: {
+  cat:CAT_B, name:'Écran de Hess-Lancaster (9 positions)', tag:'Rouge / vert dichoptique · pointage à la manette · schéma sur la télécommande', interactive:true,
+  info:'Version virtuelle du test de Lancaster : l’œil fixateur voit seulement un point rouge, l’autre œil voit seulement une croix verte, que le patient déplace en pointant avec la manette (ou la main). Il pose la croix verte sur le point rouge, puis valide (gâchette, pincement, ou « Valider » sur la télécommande). 9 positions du regard (centre puis 8 positions excentrées), puis on inverse les yeux. Tout est attaché à la tête : seuls les yeux bougent, la tête peut rester naturelle. La télécommande trace les deux schémas (œil gauche à gauche, œil droit à droite) avec la grille de 5°, et compare la surface des deux champs (le champ le plus petit oriente vers l’œil parétique). Les écarts sont ceux de l’œil qui voit la croix verte.',
+  params:[
+    {key:'ecc', label:'Excentricité des positions', unit:'°', min:10, max:20, step:5, value:15},
+    {key:'order', label:'Yeux', type:'select', value:'RL', options:[['RL','OD fixateur puis OG fixateur'],['R','OD fixateur seulement (schéma OG)'],['L','OG fixateur seulement (schéma OD)']]},
+    {key:'bg', label:'Fond', type:'select', value:'dark', rebuild:true, options:[['dark','Gris foncé (conseillé)'],['room','Salle de rééducation']]},
+  ],
+  build(p){
+    const root = new THREE.Group(), head = new THREE.Group();
+    const E = p.bg === 'room' ? exEnv(root, {bg:'room'}) : {bg:new THREE.Color(0x14171c), fog:null, env:null, exposure:1, upd(){}};
+    const D = 1, A = a => D*Math.tan(deg(a));
+    // grille faiblement visible des deux yeux (repère de l’écran)
+    const red = new THREE.Group(); red.add(new THREE.Mesh(new THREE.CircleGeometry(A(0.45), 32), new THREE.MeshBasicMaterial({color:0xff2222, toneMapped:false})));
+    const green = new THREE.Group(); for (const [w, h] of [[A(1.6), A(0.22)], [A(0.22), A(1.6)]]) green.add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color:0x22ff66, toneMapped:false})));
+    head.add(red, green);
+    const ORDER = [[0,0],[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
+    const NAMES = ['centre','haut','haut-droite','droite','bas-droite','bas','bas-gauche','gauche','haut-gauche'];
+    const fixers = () => ({RL:['R','L'], R:['R'], L:['L']})[p.order] || ['R','L'];
+    const T = {f:0, i:0, ph:'wait', t:0, g:{x:0, y:0}, has:false, res:{R:[], L:[]}};
+    const fx = () => fixers()[T.f], other = f => f === 'R' ? 'L' : 'R';
+    const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Vector3();
+    const setEyes = () => { const f = fx(); if (!f) return; red.traverse(o => o.layers.set(f === 'L' ? 1 : 2)); green.traverse(o => o.layers.set(f === 'L' ? 2 : 1)); };
+    const tgt = () => { const [a, b] = ORDER[T.i]; return [a*p.ecc, b*p.ecc]; };
+    const place = () => { const f = fx(); if (!f) return; const ipd = getIPD(), [x, y] = tgt();
+      placeForEye(red, f, D, deg(x), deg(y), ipd); placeForEye(green, other(f), D, deg(T.g.x), deg(T.g.y), ipd); };
+    // pointage : rayon de la manette / main exprimé dans le repère de la tête, intersecté avec l’écran à 1 m
+    const aim = dt => { let best = null; for (const e of IN.eff){ if (!e.active) continue; if (!best || e.kind !== 'mouse') best = e; } if (!best) return;
+      world.localToWorld(_o.copy(best.ro)); _d.copy(best.rd).transformDirection(world.matrixWorld); _c.copy(_o).add(_d); camera.worldToLocal(_o); camera.worldToLocal(_c); _d.subVectors(_c, _o).normalize();
+      if (_d.z > -0.05) return; const t = (-D - _o.z)/_d.z, X = _o.x + _d.x*t, Y = _o.y + _d.y*t;
+      const gx = clamp(r2d(Math.atan2(X, D)), -45, 45), gy = clamp(r2d(Math.atan2(Y, D)), -40, 40), a = T.has ? Math.min(1, dt*14) : 1;
+      T.g.x += (gx - T.g.x)*a; T.g.y += (gy - T.g.y)*a; T.has = true; };
+    const nextFix = () => { T.f++; T.i = 0; if (!fx()){ T.ph = 'done'; endTest(); return; } setEyes(); T.ph = 'pause'; T.t = 0; consigne('On change d’œil. Même consigne : posez la croix verte sur le point rouge, puis validez.'); };
+    const validate = () => { if (T.ph !== 'run' || T.t < 0.6 || !T.has) return; const [x, y] = tgt(); T.res[fx()][T.i] = [x, y, T.g.x, T.g.y]; blip(880, {to:1320, dur:0.1, gain:0.14});
+      T.i++; if (T.i >= ORDER.length) nextFix(); else { T.ph = 'run'; T.t = 0; } if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const back = () => { if (T.i > 0){ T.i--; T.ph = 'run'; T.t = 0; } };
+    const dev = r => [r[2] - r[0], r[3] - r[1]];
+    const area = pts => { const P = pts.slice(1).filter(Boolean); if (P.length < 8) return null; let s = 0; for (let i = 0; i < 8; i++){ const a = P[i], b = P[(i+1) % 8]; s += a[2]*b[3] - b[2]*a[3]; } return Math.abs(s)/2; };
+    const dTxt = (dx, dy) => { const h = Math.abs(dx) < 0.5 ? '' : `${fr1(Math.abs(dx))}° ${dx > 0 ? 'à droite' : 'à gauche'}`, v = Math.abs(dy) < 0.5 ? '' : `${fr1(Math.abs(dy))}° ${dy > 0 ? 'en haut' : 'en bas'}`; return [h, v].filter(Boolean).join(', ') || 'aligné (< 0,5°)'; };
+    const chartName = f => f === 'R' ? 'Œil gauche (OD fixateur)' : 'Œil droit (OG fixateur)';
+    setEyes();
+    return {
+      root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, untimed:true, hideHands:true, _dbg:() => T,
+      onStart(){ Object.assign(T, {f:0, i:0, ph:'wait', t:0, has:false, res:{R:[], L:[]}}); setEyes(); red.visible = green.visible = false; },
+      hud(){ return fx() ? `${fx() === 'R' ? 'OD' : 'OG'} fixe · ${T.i + 1}/9` : ''; },
+      live(){ if (S.state === 'idle') return T.ph === 'done' ? 'Schémas terminés' : 'Prêt'; const f = fx(); if (!f) return 'Schémas terminés';
+        const [x, y] = tgt(), d = [T.g.x - x, T.g.y - y];
+        return `${f === 'R' ? 'OD' : 'OG'} fixateur · position ${T.i + 1}/9 (${NAMES[T.i]}) · croix verte : ${T.has ? dTxt(d[0], d[1]) : 'pas de pointage détecté'}`; },
+      acts(){ return {layout:'row', hint:'Valider quand le patient a posé la croix verte sur le point rouge', list:[['ok','Valider la position','primary wide'],['back','Refaire la position précédente']]}; },
+      onAct(a){ if (a === 'ok') validate(); else if (a === 'back') back(); },
+      onKey(k){ if (k === 'enter'){ validate(); return true; } if (k === 'backspace'){ back(); return true; } return false; },
+      update(dt, k){
+        E.upd(dt, k);
+        if (S.state !== 'running'){ red.visible = green.visible = false; return; }
+        T.t += dt; aim(dt); red.visible = true; green.visible = T.has && T.ph === 'run'; place();
+        if (T.ph === 'wait' || T.ph === 'pause'){ if (!sayBusy() && T.t > 0.8){ T.ph = 'run'; T.t = 0; } return; }
+        if (T.ph === 'run' && anyPress()) validate();
+      },
+      taskResult(){
+        const parts = []; for (const f of ['R','L']){ const R = T.res[f]; if (!R.length) continue; const c = R[0] ? dev(R[0]) : null;
+          parts.push(`${chartName(f)} : au centre ${c ? dTxt(c[0], c[1]) + ` (≈ ${fr1(Math.abs(100*Math.tan(deg(c[0]))))} Δ horizontal, ${fr1(Math.abs(100*Math.tan(deg(c[1]))))} Δ vertical)` : '—'}`);
+          let worst = null; R.forEach((r, i) => { if (!r || !i) return; const d = dev(r), m = Math.hypot(d[0] - (c ? c[0] : 0), d[1] - (c ? c[1] : 0)); if (!worst || m > worst.m) worst = {m, i, d}; });
+          if (worst && worst.m >= 2) parts.push(`${chartName(f).split(' (')[0]} : écart maximal par rapport au centre en position ${NAMES[worst.i]} (${fr1(worst.m)}°)`); }
+        if (!parts.length) return '';
+        const aR = area(T.res.R), aL = area(T.res.L);
+        if (aR && aL){ const big = Math.max(aR, aL), sm = Math.min(aR, aL), r = sm/big; parts.push(`surface des champs : ${r > 0.9 ? 'comparable (rapport ' + fr1(r*100, 0) + ' %)' : 'champ ' + (aR < aL ? 'de l’œil gauche' : 'de l’œil droit') + ' plus petit (' + fr1(r*100, 0) + ' % de l’autre) — oriente vers cet œil'}`); }
+        parts.push(`positions à ${p.ecc}° ; écarts de l’œil qui voit la croix verte`); return parts.join(' · ');
+      },
+      resultViz(){
+        if (!T.res.R.length && !T.res.L.length) return null;
+        const charts = [['L', T.res.R, 'Œil gauche (OD fixe)'], ['R', T.res.L, 'Œil droit (OG fixe)']].map(([e, pts, label]) => ({eye:e, label, pts:pts.map(r => r ? r.map(x => Math.round(x*10)/10) : null)}));
+        return {type:'hess', title:'Écran de Hess-Lancaster', ecc:p.ecc, charts};
+      },
+    };
+  }
+},
+/* ====================== REPOSITIONNEMENT CERVICAL (JPE) ====================== */
+jpe: {
+  cat:CAT_V, name:'Repositionnement cervical (sens de position de la tête)', tag:'Erreur de repositionnement · rotation, flexion / extension · vision occultée', interactive:true,
+  info:'Test de l’erreur de repositionnement de la tête (« joint position error », Revel), utile dans les vertiges d’origine cervicale et le whiplash. Le patient, assis, aligne le petit rond (attaché à sa tête) sur la croix devant lui : c’est la position de référence. La vue s’éteint (comme les yeux fermés) ; il tourne la tête dans la direction annoncée, au-delà de l’amplitude demandée (bip), puis revient à la position de départ et appuie (gâchette, pincement, ou « Valider » sur la télécommande). L’écart entre la position retrouvée et la référence est mesuré en degrés. Repère habituel : erreur moyenne au-delà de 4,5° = anormale. En mode entraînement, la croix et le rond réapparaissent après chaque retour pour montrer l’erreur.',
+  params:[
+    {key:'dirs', label:'Directions', type:'select', value:'rot', options:[['rot','Rotation droite / gauche'],['flex','Flexion / extension'],['all','Les quatre']]},
+    {key:'trials', label:'Essais par direction', unit:'', min:1, max:10, step:1, value:3},
+    {key:'amp', label:'Amplitude minimale avant retour', unit:'°', min:20, max:60, step:5, value:35, hint:'flexion / extension : 60 % de cette valeur'},
+    {key:'mode', label:'Mode', type:'select', value:'test', options:[['test','Bilan (aucun retour visuel)'],['train','Entraînement (erreur montrée après chaque retour)']]},
+  ],
+  build(p){
+    const root = new THREE.Group(), head = new THREE.Group();
+    // croix de référence (fixée dans la pièce) et rond attaché à la tête
+    const cross = new THREE.Group(); cross.position.set(0, EYE, -2); root.add(cross);
+    cross.add(new THREE.Mesh(new THREE.CircleGeometry(0.16, 48), new THREE.MeshBasicMaterial({color:0x1e293b, toneMapped:false})));
+    for (const [w, h] of [[0.16, 0.012], [0.012, 0.16]]){ const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color:0xfacc15, toneMapped:false})); m.position.z = 0.002; cross.add(m); }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 40), new THREE.MeshBasicMaterial({color:0x7dd3fc, toneMapped:false, depthTest:false})); ring.position.z = -1; ring.renderOrder = 999; head.add(ring);
+    const NAME = {R:'Rotation droite', L:'Rotation gauche', F:'Flexion', E:'Extension'}, SAY = {R:'À droite.', L:'À gauche.', F:'En bas.', E:'En haut.'};
+    const seq = () => { const d = ({rot:['R','L'], flex:['F','E'], all:['R','L','F','E']})[p.dirs] || ['R','L'], s = []; for (let i = 0; i < Math.max(1, p.trials|0); i++) s.push(...d); return s; };
+    const T = {seq:[], i:0, ph:'wait', t:0, hold:0, q0:new THREE.Quaternion(), peak:0, res:[], fb:null};
+    const _q = new THREE.Quaternion(), _f = new THREE.Vector3(), _c = new THREE.Vector3(), _h = new THREE.Vector3();
+    const rel = () => { camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q).applyQuaternion(_q.copy(T.q0).invert()); return [r2d(Math.atan2(-_f.x, -_f.z)), r2d(Math.asin(clamp(_f.y, -1, 1)))]; };
+    const aimErr = () => { cross.getWorldPosition(_c); camera.getWorldPosition(_h); camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q); return r2d(_f.angleTo(_c.sub(_h))); };
+    const dirOK = (d, y, pt) => d === 'R' ? y <= -p.amp : d === 'L' ? y >= p.amp : d === 'F' ? pt <= -0.6*p.amp : pt >= 0.6*p.amp;
+    const show = v => { cross.visible = ring.visible = v; };
+    const validate = () => { if (T.ph !== 'back' || T.t < 0.4) return; const [y, pt] = rel(), d = T.seq[T.i];
+      T.res.push({d, y, p:pt, e:Math.hypot(y, pt)}); blip(880, {to:1320, dur:0.12, gain:0.14}); T.i++;
+      if (p.mode === 'train'){ T.ph = 'fb'; T.t = 0; show(true); } else next();
+      if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const next = () => { if (T.i >= T.seq.length){ T.ph = 'done'; show(false); endTest(); return; } T.ph = 'ref'; T.t = 0; T.hold = 0; show(true); };
+    const byDir = d => T.res.filter(r => r.d === d);
+    const sgn = r => r.d === 'R' || r.d === 'L' ? `${fr1(Math.abs(r.y))}° ${(r.d === 'R' ? r.y < 0 : r.y > 0) ? 'en deçà' : 'au-delà'}` : `${fr1(Math.abs(r.p))}° ${(r.d === 'F' ? r.p < 0 : r.p > 0) ? 'en deçà' : 'au-delà'}`;
+    return {
+      root, head, background:new THREE.Color(0x000000), env:null, exposure:1, noHud:true, untimed:true, hideHands:true, _dbg:() => T,
+      onStart(){ Object.assign(T, {seq:seq(), i:0, ph:'wait', t:0, hold:0, res:[]}); show(true); },
+      hud(){ return T.seq[T.i] ? `${T.i + 1}/${T.seq.length}` : ''; },
+      live(){ if (S.state === 'idle') return T.res.length ? 'Bilan terminé' : 'Prêt'; const d = T.seq[T.i];
+        const last = T.res.length ? ` · dernier : ${fr1(T.res[T.res.length - 1].e)}°` : '';
+        if (!d) return 'Bilan terminé' + last;
+        const st = {wait:'consigne', ref:'alignement sur la croix (référence)', out:`vue éteinte — tourne ${SAY[d].toLowerCase().replace('.', '')} (${fr1(T.peak, 0)}° atteints)`, back:'retour vers la référence — attend la validation', fb:'retour visuel de l’erreur'}[T.ph] || '';
+        return `Essai ${T.i + 1}/${T.seq.length} · ${NAME[d]} · ${st}` + last; },
+      acts(){ return {layout:'row', hint:'Valider quand le patient dit être revenu à la position de départ', list:[['ok','Valider le retour','primary wide']]}; },
+      onAct(a){ if (a === 'ok') validate(); },
+      onKey(k){ if (k === 'enter'){ validate(); return true; } return false; },
+      update(dt){
+        if (S.state !== 'running'){ show(true); return; }
+        T.t += dt;
+        if (T.ph === 'wait'){ if (!sayBusy() && T.t > 0.6){ next(); } return; }
+        if (T.ph === 'ref'){ const e = aimErr(); ring.material.color.set(e < 1.5 ? 0x4ade80 : 0x7dd3fc); T.hold = e < 1.5 && HT.vel < 8 ? T.hold + dt : 0;
+          if (T.hold > 1){ camera.getWorldQuaternion(T.q0); show(false); T.ph = 'out'; T.t = 0; T.peak = 0; blip(660, {dur:0.08, gain:0.12}); voiceOnly(SAY[T.seq[T.i]]); } return; }
+        if (T.ph === 'out'){ const [y, pt] = rel(), d = T.seq[T.i]; T.peak = Math.max(T.peak, d === 'R' || d === 'L' ? Math.abs(y) : Math.abs(pt));
+          if (dirOK(d, y, pt)){ T.ph = 'back'; T.t = 0; blip(990, {to:1320, dur:0.1, gain:0.14}); } return; }
+        if (T.ph === 'back'){ if (anyPress()) validate(); return; }
+        if (T.ph === 'fb'){ if (T.t > 2) next(); }
+      },
+      taskResult(){
+        if (!T.res.length) return ''; const all = mean(T.res.map(r => r.e));
+        const parts = [`Repositionnement cervical (${p.mode === 'train' ? 'entraînement' : 'bilan'}, vision occultée, amplitude ≥ ${p.amp}°) : erreur moyenne globale ${fr1(all)}° ${all > 4.5 ? '— au-delà du repère habituel (4,5°)' : '— dans le repère habituel (≤ 4,5°)'}`];
+        for (const d of ['R','L','F','E']){ const a = byDir(d); if (!a.length) continue; parts.push(`${NAME[d]} : ${fr1(mean(a.map(r => r.e)))}° en moyenne (${a.map(sgn).join(' ; ')})`); }
+        parts.push('« en deçà » = retour incomplet, « au-delà » = dépassement de la position de départ'); return parts.join(' · ');
+      },
+      resultViz(){
+        if (!T.res.length) return null; const G = [];
+        for (const d of ['R','L','F','E']){ const a = byDir(d); if (!a.length) continue; const m = mean(a.map(r => r.e));
+          G.push({label:NAME[d], items:a.map((r, i) => ['Essai ' + (i+1), Math.round(r.e*10)/10, r.e > 4.5 ? '#fb923c' : '#38bdf8']).concat([['Moyenne', Math.round(m*10)/10, m > 4.5 ? '#f87171' : '#4ade80']])}); }
+        const all = mean(T.res.map(r => r.e));
+        return {type:'bars', title:'Repositionnement cervical — erreur', unit:'°', groups:G, rows:[['Erreur moyenne', fr1(all) + ' °', all > 4.5 ? '#f87171' : '#4ade80'], ['Repère habituel', '≤ 4,5 °'], ['Amplitude demandée', '≥ ' + p.amp + ' °'], ['Mode', p.mode === 'train' ? 'entraînement' : 'bilan']],
+          note:'Erreur = angle entre la position de tête retrouvée (vision occultée) et la position de référence. Barres orange : essai au-delà de 4,5°.'};
       },
     };
   }
@@ -4321,6 +4559,9 @@ const SAY = {
   fusion: p => 'Regardez le centre de la cible et gardez-la unique. Vous voyez un rond rouge et une croix verte : si l’un des deux disparaît, dites-le. La cible va progressivement se dédoubler. Dès que vous la voyez double, appuyez, ou dites « double ». Ensuite, appuyez, ou dites « simple », dès qu’elle redevient unique.',
   vfac: p => 'Regardez le point rouge au centre de la grande carte de points. En fusionnant bien, vous allez voir un anneau en relief, ouvert d’un côté. Indiquez l’ouverture de l’anneau : en haut, en bas, à gauche ou à droite, avec les flèches, le joystick, ou à voix haute.' + ({stereo:' Le relief va devenir de plus en plus fin : répondez même si vous n’êtes pas sûr.', flip:' La carte va sauter : refaites la fusion le plus vite possible à chaque fois.', jump:' La carte va passer de près à loin : refaites la fusion le plus vite possible.', ramp:' L’exercice devient plus difficile à chaque bonne réponse.'})[p.mode],
   brock: p => p.mode === 'jump' ? 'Regardez la perle qui s’allume. Vous devez voir deux cordons qui se croisent en X exactement sur cette perle. Appuyez brièvement quand vous voyez bien le X. Suivez la perle allumée à chaque changement.' : 'Regardez la perle rouge : vous devez voir deux cordons qui se croisent en X sur elle. Rapprochez-la de vous avec le joystick ou en la pinçant, en gardant le X sur la perle. Appuyez brièvement dès que le X se défait.',
+  maddox: p => 'Regardez droit devant vous. D’un œil vous voyez un point lumineux, de l’autre une raie rouge. Avec le joystick, amenez la raie exactement sur le point, sans chercher à les fusionner, puis appuyez sur la gâchette pour valider. Si vous ne voyez qu’un des deux, dites-le.',
+  hess: p => 'Gardez la tête tranquille et suivez seulement avec les yeux. Vous voyez un point rouge et une croix verte. Pointez avec la manette pour poser la croix verte exactement sur le point rouge, puis appuyez sur la gâchette. Le point rouge va changer de place.',
+  jpe: p => 'Restez assis, le dos contre le dossier. Placez le petit rond bleu sur la croix jaune et ne bougez plus : c’est votre position de départ. La vue va s’éteindre. Tournez alors la tête dans la direction annoncée, assez loin jusqu’au bip, puis revenez le plus précisément possible à la position de départ, et appuyez sur la gâchette.',
   salle: p => 'Nous allons d’abord délimiter la zone libre. Marchez jusqu’à un coin de la zone, puis appuyez sur la gâchette, ou pincez les doigts. Faites de même dans les quatre coins. Ensuite, je vous indiquerai les activités, signalées par un repère lumineux vert.',
   sort: p => ({color:'Prenez chaque objet et rangez-le dans le bac de la même couleur.', shape:'Prenez chaque objet et rangez-le dans le bac de la même forme.', switch:'Rangez chaque objet selon la règle affichée. Attention, la règle va changer en cours de route.'}[p.rule] || '') + handSay(p),
 };
