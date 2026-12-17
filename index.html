@@ -3895,6 +3895,200 @@ brock: {
     };
   }
 },
+/* ====================== SALLE D'EXERCICES — MARCHE RÉELLE ====================== */
+salle: {
+  cat:CAT_V, name:'Salle d’exercices (marche réelle)', tag:'Zone tracée au début · 4 postes · choisis depuis la télécommande', interactive:true,
+  info:'Le patient marche réellement dans une salle virtuelle à l’échelle de votre pièce. Au début de chaque séance, la zone libre est tracée : le patient se place dans chaque coin et appuie (gâchette ou pincement), ou vous marquez le coin depuis la télécommande ; la zone se ferme au 4e coin (ou « Terminer la zone » après 3). Quatre postes sont alors installés dans la zone, et vous choisissez depuis la télécommande celui à faire : un poteau lumineux et une ligne au sol guident le patient, le poste démarre quand il y arrive. Postes : œil-main (tableau de boutons lumineux à toucher, debout), regard et tête (cibles à viser en tournant la tête), relief (toucher la sphère la plus proche, l’écart de profondeur diminue), parcours de marche (suivre une ligne au sol, enjamber des obstacles bas, ramasser des objets au sol). Sécurité : des parois rouges apparaissent quand le patient s’approche de la limite de la zone, avec une alerte vocale ; la limite du casque (Guardian) reste active. Résultats par poste sur la télécommande. Zone à retracer à chaque nouvelle entrée en VR.',
+  params:[
+    {key:'dur', label:'Durée des postes œil-main, regard, relief', unit:'s', min:20, max:180, step:10, value:60},
+    {key:'speed', label:'Rythme des cibles', unit:'s', min:0.6, max:3, step:0.1, value:1.6, levels:[2.4,2,1.6,1.2,0.9]},
+    {key:'depth0', label:'Écart de profondeur de départ (relief)', unit:'cm', min:2, max:20, step:1, value:10},
+    {key:'laps', label:'Parcours : nombre de trajets', unit:'', min:1, max:6, step:1, value:2},
+    {key:'obst', label:'Parcours : obstacles à enjamber', unit:'', min:0, max:4, step:1, value:2},
+    {key:'items', label:'Parcours : objets à ramasser', unit:'', min:0, max:4, step:1, value:2},
+    {key:'margin', label:'Marge de sécurité dans la zone', unit:'cm', min:20, max:80, step:5, value:40},
+  ],
+  build(p){
+    const V = THREE.Vector3, root = new THREE.Group(), head = new THREE.Group(), zoneG = new THREE.Group(); zoneG.matrixAutoUpdate = false; root.add(zoneG);
+    zoneG.add(new THREE.HemisphereLight(0xffffff, 0x8a7f70, 1.15)); const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(3, 6, 2); zoneG.add(sun);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), pbr(TX.wood(5, '#c8a172'), [16, 16], {rough:0.6})); floor.rotation.x = -Math.PI/2; zoneG.add(floor);
+    const STATIONS = {eh:'Poste œil-main', gz:'Poste regard et tête', dp:'Poste relief', wk:'Parcours de marche'};
+    const Z = {pts:[], ok:false, C:new V(), u:new V(1,0,0), v:new V(0,0,1), a:1, b:1, sess:null};
+    const W2 = (s, t, y=0, out=new V()) => out.copy(Z.C).addScaledVector(Z.u, s).addScaledVector(Z.v, t).setY(y);   // repère de la zone → scène
+    const markers = new THREE.Group(); zoneG.add(markers);
+    const built = new THREE.Group(); zoneG.add(built);
+    const mBasic = c => new THREE.MeshBasicMaterial({color:c, toneMapped:false});
+    const _h = new V(), _t = new V(), _f = new V(), _q = new V();
+    const headPos = () => camera.getWorldPosition(_h);
+    const toLocal = P => { _q.copy(P).sub(Z.C); return [_q.dot(Z.u), _q.dot(Z.v)]; };
+    const tipScene = e => world.localToWorld(_t.copy(e.tip));
+    const ST = makeStats();
+    const T = {ph:'zone', st:null, sph:'', t:0, el:0, res:{}, order:[], said:0};
+    // ---------- zone ----------
+    const markCorner = () => {
+      if (Z.ok) return; const h = headPos(); const pt = new V(h.x, 0, h.z);
+      if (Z.pts.length >= 3 && pt.distanceTo(Z.pts[0]) < 0.4){ finishZone(); return; }
+      Z.pts.push(pt); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 16), mBasic(0x38bdf8)); m.position.set(pt.x, 0.8, pt.z); markers.add(m);
+      if (Z.pts.length >= 2){ const a = Z.pts[Z.pts.length - 2], b = pt, L = a.distanceTo(b); const s = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.05), mBasic(0x38bdf8)); s.rotation.x = -Math.PI/2; s.rotation.z = -Math.atan2(b.z - a.z, b.x - a.x); s.position.set((a.x + b.x)/2, 0.006, (a.z + b.z)/2); markers.add(s); }
+      blip(880, {dur:0.08, gain:0.14});
+      if (Z.pts.length >= 4) finishZone(); else voiceOnly(`Coin ${Z.pts.length} noté. Allez au coin suivant, puis appuyez.`);
+      if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const finishZone = () => {
+      if (Z.pts.length < 3){ voiceOnly('Il faut au moins trois coins.'); return; }
+      const P = Z.pts, u = new V().subVectors(P[1], P[0]).setY(0).normalize(), v = new V(-u.z, 0, u.x), cen = P.reduce((s, x) => s.add(x), new V()).multiplyScalar(1/P.length);
+      if (v.dot(new V().subVectors(cen, P[0])) < 0) v.negate();
+      let s0 = 1e9, s1 = -1e9, t0 = 1e9, t1 = -1e9; for (const x of P){ const d = new V().subVectors(x, P[0]), s = d.dot(u), t = d.dot(v); s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+      Z.u.copy(u); Z.v.copy(v); Z.C.copy(P[0]).addScaledVector(u, (s0 + s1)/2).addScaledVector(v, (t0 + t1)/2).setY(0);
+      Z.A = (s1 - s0)/2; Z.B = (t1 - t0)/2; const m = p.margin/100; Z.a = Math.max(0.5, Z.A - m); Z.b = Math.max(0.5, Z.B - m);
+      Z.ok = true; Z.sess = renderer.xr.getSession && renderer.xr.getSession(); markers.clear(); buildRoom(); T.ph = 'lobby';
+      blip(660, {to:1320, dur:0.3, gain:0.16});
+      voiceOnly(`Zone enregistrée : ${fr1(Z.A*2)} mètres sur ${fr1(Z.B*2)}.` + (Z.A < 0.9 || Z.B < 0.9 ? ' Attention, la zone est petite : déplacez-vous avec prudence.' : '') + ' Restez au centre en attendant le prochain poste.');
+      if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const resetZone = () => { Z.pts = []; Z.ok = false; markers.clear(); built.clear(); T.ph = 'zone'; T.st = null; voiceOnly('Nouvelle zone. Allez dans un coin de la zone libre, puis appuyez. Faites de même dans les quatre coins.'); };
+    // ---------- construction des postes ----------
+    let walls = [], beacon, guide, reticle, P_EH, P_GZ, P_DP, P_WK;
+    const gridTex = () => cached('zoneGrid', () => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.strokeStyle = 'rgba(248,113,113,1)'; g.lineWidth = 6; g.strokeRect(0, 0, 128, 128); g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 128); g.moveTo(0, 64); g.lineTo(128, 64); g.stroke(); return c; });
+    const buildRoom = () => {
+      built.clear(); const A = Z.A, B = Z.B, a = Z.a, b = Z.b;
+      // décor : murs du hall à 1,2 m au-delà de la zone
+      const hallM = std(0xe7e3dc, 0.9), H = 2.8, ex = 1.2;
+      for (const [s, t, w, ry] of [[0, B + ex, 2*(A + ex), 0], [0, -B - ex, 2*(A + ex), Math.PI], [A + ex, 0, 2*(B + ex), -Math.PI/2], [-A - ex, 0, 2*(B + ex), Math.PI/2]]){
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, H), hallM); W2(s, t, H/2, m.position); m.lookAt(W2(0, 0, H/2)); built.add(m); }
+      // contour de la zone au sol (limite réelle en rouge, zone utile en bleu clair)
+      const rectLine = (sa, sb, col, y) => { for (const [s, t, L, alongU] of [[0, sb, 2*sa, true], [0, -sb, 2*sa, true], [sa, 0, 2*sb, false], [-sa, 0, 2*sb, false]]){ const m = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.04, 0.04), mBasic(col)); m.rotation.x = -Math.PI/2; m.rotation.z = -Math.atan2((alongU ? Z.u : Z.v).z, (alongU ? Z.u : Z.v).x); W2(s, t, y, m.position); built.add(m); } };
+      rectLine(A, B, 0xef4444, 0.007); rectLine(a, b, 0x7dd3fc, 0.006);
+      // parois d'alerte à la limite réelle
+      walls = []; const gm = () => new THREE.MeshBasicMaterial({map:tx(gridTex(), [1,1]), color:0xffffff, transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, toneMapped:false});
+      for (const [s, t, w, n] of [[0, B, 2*A, 'tp'], [0, -B, 2*A, 'tm'], [A, 0, 2*B, 'sp'], [-A, 0, 2*B, 'sm']]){ const mat = gm(); mat.map = tx(gridTex(), [w/0.5, 4]); mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.2), mat); W2(s, t, 1.1, m.position); m.lookAt(W2(0, 0, 1.1)); built.add(m); walls.push({m, n}); }
+      // balise et ligne de guidage
+      beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 2.4, 32, 1, true), new THREE.MeshBasicMaterial({color:0x4ade80, transparent:true, opacity:0.28, depthWrite:false, side:THREE.DoubleSide, toneMapped:false})); beacon.visible = false; built.add(beacon);
+      guide = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.06), mBasic(0x4ade80)); guide.rotation.order = 'YXZ'; guide.visible = false; built.add(guide);
+      buildEH(); buildGZ(); buildDP(); buildWK();
+    };
+    // spot = point où se tient le patient ; face = direction vers le poste
+    const station = (spotS, spotT, faceS, faceT) => { const spot = W2(spotS, spotT); const dir = new V().addScaledVector(Z.u, faceS).addScaledVector(Z.v, faceT).normalize(); return {spot, dir}; };
+    // --- poste œil-main : tableau de boutons sur le bord +v ---
+    const buildEH = () => {
+      const S = station(0, Z.b - 0.7, 0, 1), g = new THREE.Group(); g.position.copy(S.spot).addScaledVector(S.dir, 0.62).setY(1.3); g.lookAt(S.spot.x, 1.3, S.spot.z); built.add(g);
+      const board = new THREE.Mesh(new RoundedBoxGeometry(1.05, 0.8, 0.04, 3, 0.02), std(0x1f2933, 0.5, 0.2)); board.position.z = -0.025; g.add(board);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 12), std(0x3a3f45, 0.4, 0.7)); leg.position.set(0, -0.85, -0.05); g.add(leg);
+      const btns = []; for (let r=0;r<3;r++) for (let c=0;c<4;c++){ const m = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.025, 32), std(0x334155, 0.4, 0.1)); m.rotation.x = Math.PI/2; m.position.set(-0.36 + c*0.24, 0.24 - r*0.24, 0.01); g.add(m); btns.push(m); }
+      P_EH = {S, g, btns, lit:-1, lt:0, hits:0, miss:0, rts:[]};
+    };
+    // --- poste regard : cibles sur un arc au-delà du bord −v ---
+    const buildGZ = () => {
+      const S = station(0, -Z.b + 0.7, 0, -1), g = new THREE.Group(); g.position.copy(S.spot).setY(0); built.add(g);
+      const tgt = new THREE.Mesh(new THREE.SphereGeometry(0.08, 24, 16), new THREE.MeshStandardMaterial({color:0xfacc15, emissive:0xfacc15, emissiveIntensity:0.6})); tgt.visible = false; g.add(tgt);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.13, 48), mBasic(0x4ade80)); ring.visible = false; g.add(ring);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8), mBasic(0x94a3b8)); g.add(pole);
+      P_GZ = {S, g, tgt, ring, cur:null, dwell:0, lt:0, hits:0, miss:0, rts:[]};
+      reticle = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.009, 32), new THREE.MeshBasicMaterial({color:0xffffff, toneMapped:false, depthTest:false})); reticle.position.z = -1; reticle.renderOrder = 999; reticle.visible = false; head.add(reticle);
+    };
+    // --- poste relief : 3 sphères à toucher, sur le bord +u ---
+    const buildDP = () => {
+      const S = station(Z.a - 0.55, 0, 1, 0), g = new THREE.Group(); built.add(g);
+      const table = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.04, 0.5, 3, 0.012), pbr(TX.wood(5, '#b98d5f'), [1,1], {rough:0.5})); table.position.copy(S.spot).addScaledVector(S.dir, 0.5).setY(0.78); table.lookAt(S.spot.x, 0.78, S.spot.z); built.add(table);
+      const balls = [0,1,2].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.MeshStandardMaterial({color:0x60a5fa, roughness:0.35})); g.add(m); return m; });
+      P_DP = {S, g, balls, near:0, delta:p.depth0/100, best:null, ok:0, err:0, ph:'show', t:0};
+    };
+    // --- parcours : diagonale de la zone, obstacles, objets ---
+    const buildWK = () => {
+      const a = Z.a - 0.25, b = Z.b - 0.25, A0 = W2(-a, -b), A1 = W2(a, b), L = A0.distanceTo(A1), dir = new V().subVectors(A1, A0).normalize(), side = new V(-dir.z, 0, dir.x);
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.06), mBasic(0xfacc15)); line.rotation.x = -Math.PI/2; line.rotation.z = -Math.atan2(dir.z, dir.x); line.position.copy(A0).add(A1).multiplyScalar(0.5).setY(0.008); built.add(line);
+      const disc = (P, c) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.22, 40), mBasic(c)); m.rotation.x = -Math.PI/2; m.position.copy(P).setY(0.009); built.add(m); return m; };
+      const d0 = disc(A0, 0x22c55e), d1 = disc(A1, 0x3b82f6);
+      const obst = []; for (let i=0;i<p.obst;i++){ const f = (i + 1)/(p.obst + 1), P = A0.clone().addScaledVector(dir, L*f), g = new THREE.Group(); g.position.copy(P); g.rotation.y = -Math.atan2(side.z, side.x); built.add(g);
+        const h = 0.12 + 0.04*(i % 2); const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.6, 12), std(0xf97316, 0.5)); bar.rotation.z = Math.PI/2; bar.position.y = h; g.add(bar);
+        for (const x of [-0.3, 0.3]){ const c = new THREE.Mesh(new THREE.ConeGeometry(0.06, h + 0.03, 16), std(0xf97316, 0.6)); c.position.set(x, (h + 0.03)/2, 0); g.add(c); } obst.push({P, f, passed:false}); }
+      const items = []; for (let i=0;i<p.items;i++){ const f = (i + 0.5)/p.items*0.85 + 0.075, P = A0.clone().addScaledVector(dir, L*f).addScaledVector(side, (i % 2 ? -1 : 1)*0.28).setY(0.04); const m = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.08, 0.08, 2, 0.012), std([0xef4444, 0x22c55e, 0x3b82f6, 0xa855f7][i % 4], 0.4)); m.position.copy(P); built.add(m); items.push({m, P, got:false}); }
+      P_WK = {A0, A1, L, dir, side, d0, d1, obst, items, lap:0, toEnd:true, devs:[], maxDev:0, t0:0, started:false, picks:0};
+    };
+    // ---------- déroulement d'un poste ----------
+    const spotOf = id => ({eh:P_EH, gz:P_GZ, dp:P_DP}[id] || null);
+    const goTo = id => { if (!Z.ok || !STATIONS[id]) return; T.st = id; T.ph = 'goto'; T.t = 0;
+      const sp = id === 'wk' ? P_WK.A0 : spotOf(id).S.spot; beacon.position.copy(sp).setY(1.2); beacon.visible = true;
+      voiceOnly(`${STATIONS[id]}. Rendez-vous au repère lumineux vert.`); if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const startStation = () => { const id = T.st; T.ph = 'run'; T.el = 0; beacon.visible = false; guide.visible = false; blip(880, {to:1320, dur:0.2, gain:0.14});
+      if (id === 'eh'){ Object.assign(P_EH, {lit:-1, lt:0, hits:0, miss:0, rts:[]}); voiceOnly('Touchez avec le doigt chaque bouton qui s’allume, le plus vite possible.'); }
+      if (id === 'gz'){ Object.assign(P_GZ, {cur:null, dwell:0, lt:0, hits:0, miss:0, rts:[]}); reticle.visible = true; voiceOnly('Tournez la tête pour placer le petit rond blanc sur chaque boule jaune, et gardez-le dessus.'); }
+      if (id === 'dp'){ Object.assign(P_DP, {delta:p.depth0/100, best:null, ok:0, err:0, ph:'show', t:0}); newDepth(); voiceOnly('Trois boules sont devant vous. Touchez celle qui est la plus proche de vous.'); }
+      if (id === 'wk'){ Object.assign(P_WK, {lap:0, toEnd:true, devs:[], maxDev:0, t0:0, started:true, picks:0}); P_WK.obst.forEach(o => o.passed = false); P_WK.items.forEach(it => { it.got = false; it.m.visible = true; });
+        voiceOnly(`Marchez en suivant la ligne jaune jusqu’au rond bleu${p.obst ? ', enjambez les barrières' : ''}${p.items ? ', et ramassez les cubes en les touchant' : ''}. ${p.laps > 1 ? 'Puis revenez au rond vert.' : ''}`); }
+      if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const endStation = (silent) => { const id = T.st; if (!id) return; const r = stationResult(id); if (r){ T.res[id] = r; if (!T.order.includes(id)) T.order.push(id); }
+      T.st = null; T.ph = 'lobby'; reticle.visible = false; beacon.visible = false; guide.visible = false; P_EH && P_EH.btns.forEach(b => b.material.emissive && b.material.emissive.set(0)); if (P_GZ){ P_GZ.tgt.visible = false; P_GZ.ring.visible = false; } if (P_DP) P_DP.balls.forEach(b => b.visible = false);
+      if (!silent){ blip(660, {to:990, dur:0.25, gain:0.14}); voiceOnly('Poste terminé. Bravo. Revenez tranquillement au centre de la zone.'); } if (window.VV && window.VV.RC) window.VV.RC.push(); };
+    const stationResult = id => { const mt = a => a.length ? fr1(mean(a), 2) + ' s' : '—';
+      if (id === 'eh') return P_EH.hits + P_EH.miss ? `${STATIONS.eh} : ${P_EH.hits} touchés, ${P_EH.miss} manqués, temps de réaction moyen ${mt(P_EH.rts)}` : null;
+      if (id === 'gz') return P_GZ.hits + P_GZ.miss ? `${STATIONS.gz} : ${P_GZ.hits} cibles atteintes, ${P_GZ.miss} manquées, temps moyen ${mt(P_GZ.rts)}` : null;
+      if (id === 'dp') return P_DP.ok + P_DP.err ? `${STATIONS.dp} : ${P_DP.ok} justes, ${P_DP.err} erreurs, plus petit écart de profondeur réussi ${P_DP.best != null ? fr1(P_DP.best*100) + ' cm' : '—'}` : null;
+      if (id === 'wk') return P_WK.devs.length ? `${STATIONS.wk} : ${P_WK.lap} trajet${P_WK.lap > 1 ? 's' : ''} en ${fr1(P_WK.time || T.el, 0)} s, écart moyen à la ligne ${fr1(mean(P_WK.devs)*100)} cm (max ${fr1(P_WK.maxDev*100)} cm), ${P_WK.picks}/${P_WK.items.length} objets ramassés` : null; };
+    const newDepth = () => { const D = P_DP, S = D.S, h = headPos(), y = h.y - 0.25, base = 0.45; D.near = (Math.random()*3)|0;
+      D.balls.forEach((m, i) => { const lat = (i - 1)*0.13, dist = base + (i === D.near ? -D.delta : rand(-0.008, 0.008)); m.position.copy(S.spot).addScaledVector(S.dir, dist).add(new V(-S.dir.z, 0, S.dir.x).multiplyScalar(lat)).setY(y); m.userData.r = 0.03*dist/base; m.scale.setScalar(m.userData.r); m.visible = true; m.material.color.set(0x60a5fa); }); D.ph = 'show'; D.t = 0; };
+    // ---------- mise à jour ----------
+    let alertT = 0;
+    const ret = {
+      root, head, background:new THREE.Color(0xdcd8d0), env:roomEnv(), exposure:1, untimed:true, noHud:true, _dbg:() => ({Z, T, P_EH, P_GZ, P_DP, P_WK}),
+      onStart(){ T.res = {}; T.order = []; if (Z.ok){ T.ph = 'lobby'; T.st = null; } else T.ph = 'zone'; },
+      hud(){ return T.st ? STATIONS[T.st] : Z.ok ? 'salle prête' : `zone : ${Z.pts.length} coin(s)`; },
+      live(){ if (!Z.ok) return `Tracé de la zone : ${Z.pts.length} coin(s) noté(s) — le patient va dans un coin et appuie (ou « Marquer un coin »)`;
+        const h = headPos(), [s, t] = toLocal(h), edge = Math.min(Z.A - Math.abs(s), Z.B - Math.abs(t));
+        const base = `Zone ${fr1(Z.A*2)} × ${fr1(Z.B*2)} m · patient à ${fr1(Math.max(0, edge)*100, 0)} cm du bord`;
+        if (!T.st) return base + ' · en attente : choisissez un poste';
+        if (T.ph === 'goto') return `${STATIONS[T.st]} : le patient se rend au repère · ` + base;
+        const r = stationResult(T.st); return `${STATIONS[T.st]} en cours (${Math.floor(T.el)} s) · ` + (r ? r.split(' : ')[1] : '…') + ' · ' + base; },
+      acts(){ if (!Z.ok) return {layout:'row', list:[['corner','Marquer un coin (patient dans le coin)','primary wide'],['zoneok','Terminer la zone (3 coins ou plus)','wide'],['zonereset','Recommencer la zone','wide']]};
+        return {layout:'row', list:[['eh','Poste œil-main'],['gz','Poste regard et tête'],['dp','Poste relief'],['wk','Parcours de marche'],['stop','Arrêter le poste en cours','wide'],['zonereset','Retracer la zone','wide']]}; },
+      onAct(a){ if (a === 'corner') markCorner(); else if (a === 'zoneok') finishZone(); else if (a === 'zonereset'){ endStation(true); resetZone(); }
+        else if (a === 'stop'){ if (T.st) endStation(false); } else if (STATIONS[a] && S.state === 'running'){ if (T.st) endStation(true); goTo(a); } },
+      onKey(k){ if (k === 'enter' && !Z.ok){ markCorner(); return true; } return false; },
+      update(dt, k){
+        root.updateWorldMatrix(true, false); zoneG.matrix.copy(root.matrixWorld).invert(); zoneG.matrixWorldNeedsUpdate = true;
+        // nouvelle session VR : la zone doit être retracée
+        const sess = renderer.xr.getSession ? renderer.xr.getSession() : null; if (Z.ok && sess !== Z.sess){ endStation(true); Z.pts = []; Z.ok = false; built.clear(); T.ph = 'zone'; }
+        if (S.state !== 'running') return;
+        T.t += dt;
+        const h = headPos();
+        if (!Z.ok){ for (const e of IN.eff) if (e.active && e.edge) markCorner(); return; }
+        // sécurité : parois rouges près de la limite réelle
+        const [hs, ht] = toLocal(h); for (const w of walls){ const d = w.n === 'tp' ? Z.B - ht : w.n === 'tm' ? Z.B + ht : w.n === 'sp' ? Z.A - hs : Z.A + hs; w.m.material.opacity = clamp(1 - d/0.6, 0, 1)*0.75; }
+        const edge = Math.min(Z.A - Math.abs(hs), Z.B - Math.abs(ht)); alertT -= dt; if (edge < 0.15 && alertT <= 0){ alertT = 5; blip(1250, {dur:0.12, gain:0.25, type:'square'}); voiceOnly('Attention, limite de la zone. Revenez vers le centre.'); }
+        if (T.ph === 'goto'){ const sp = T.st === 'wk' ? P_WK.A0 : spotOf(T.st).S.spot, dx = sp.x - h.x, dz = sp.z - h.z, L = Math.hypot(dx, dz);
+          beacon.material.opacity = 0.2 + 0.12*Math.sin(T.t*4); guide.visible = L > 0.4; if (guide.visible){ guide.scale.x = L; guide.position.set((h.x + sp.x)/2, 0.01, (h.z + sp.z)/2); guide.rotation.set(-Math.PI/2, 0, 0); guide.rotation.z = -Math.atan2(dz, dx); }
+          if (L < 0.35 && !sayBusy()) startStation(); return; }
+        if (T.ph !== 'run') return;
+        T.el += dt; const id = T.st;
+        if (id === 'eh'){ const E = P_EH; if (T.el >= p.dur){ endStation(); return; }
+          if (E.lit < 0){ E.lt += dt; if (E.lt > 0.4){ let n; do { n = (Math.random()*E.btns.length)|0; } while (n === E.last); E.lit = n; E.last = n; E.lt = 0; E.btns[n].material.emissive.set(0x22c55e); E.btns[n].material.emissiveIntensity = 1.4; } }
+          else { E.lt += dt; const b = E.btns[E.lit], bp = b.getWorldPosition(_q);
+            for (const e of IN.eff){ if (!e.active || e.kind === 'mouse') continue; if (tipScene(e).distanceTo(bp) < 0.075){ E.hits++; E.rts.push(E.lt); ST.hits++; pulse(e, 0.6, 40); blip(880, {to:1500, dur:0.12, gain:0.18}); b.material.emissive.set(0); E.lit = -1; E.lt = 0; break; } }
+            if (E.lit >= 0 && E.lt > p.speed*2){ E.miss++; ST.miss++; b.material.emissive.set(0); E.lit = -1; E.lt = 0; } } return; }
+        if (id === 'gz'){ const G2 = P_GZ; if (T.el >= p.dur){ endStation(); return; }
+          if (!G2.cur){ G2.lt += dt; if (G2.lt > 0.5){ const yaw = deg(rand(-50, 50)), pit = deg(rand(-15, 25)), d = G2.S.dir, side = new V(-d.z, 0, d.x), R = 1.8;
+              const dirv = d.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(side, Math.sin(yaw)).multiplyScalar(Math.cos(pit)); dirv.y = Math.sin(pit);
+              G2.cur = h.clone().addScaledVector(dirv, R); G2.tgt.position.copy(G2.cur).sub(G2.g.position); G2.ring.position.copy(G2.tgt.position); G2.ring.lookAt(h); G2.tgt.visible = G2.ring.visible = true; G2.ring.scale.setScalar(0.01); G2.dwell = 0; G2.lt = 0; } }
+          else { G2.lt += dt; _f.set(0, 0, -1).applyQuaternion(HT.q); const ang = r2d(_f.angleTo(_q.copy(G2.cur).sub(h))); G2.dwell = ang < 4 ? G2.dwell + dt : Math.max(0, G2.dwell - dt*2); G2.ring.scale.setScalar(Math.max(0.01, G2.dwell/0.5));
+            if (G2.dwell >= 0.5){ G2.hits++; G2.rts.push(G2.lt); ST.hits++; blip(880, {to:1500, dur:0.12, gain:0.18}); G2.cur = null; G2.tgt.visible = G2.ring.visible = false; G2.lt = 0; }
+            else if (G2.lt > p.speed*3){ G2.miss++; ST.miss++; G2.cur = null; G2.tgt.visible = G2.ring.visible = false; G2.lt = 0; } } return; }
+        if (id === 'dp'){ const D = P_DP; if (T.el >= p.dur){ endStation(); return; }
+          if (D.ph === 'show'){ for (const e of IN.eff){ if (!e.active || e.kind === 'mouse') continue; const tp = tipScene(e);
+              for (let i=0;i<3;i++){ const m = D.balls[i]; if (tp.distanceTo(m.position) < m.userData.r + 0.02){ const ok = i === D.near; pulse(e, 0.5, 30);
+                if (ok){ D.ok++; ST.hits++; D.best = D.best == null ? D.delta : Math.min(D.best, D.delta); D.delta = Math.max(0.005, D.delta*0.8); m.material.color.set(0x22c55e); blip(880, {to:1500, dur:0.12, gain:0.18}); }
+                else { D.err++; ST.miss++; D.delta = Math.min(0.2, D.delta*1.25); m.material.color.set(0xef4444); D.balls[D.near].material.color.set(0x22c55e); blip(240, {to:170, dur:0.16, gain:0.12}); }
+                D.ph = 'fb'; D.t = 0; break; } } if (D.ph === 'fb') break; } }
+          else { D.t += dt; if (D.t > 0.8) newDepth(); } return; }
+        if (id === 'wk'){ const K = P_WK, A = K.toEnd ? K.A0 : K.A1, B = K.toEnd ? K.A1 : K.A0;
+          _q.set(h.x - K.A0.x, 0, h.z - K.A0.z); const along = _q.dot(K.dir), dev = Math.abs(_q.dot(K.side)); if (along > 0.2 && along < K.L - 0.2){ K.devs.push(dev); K.maxDev = Math.max(K.maxDev, dev); }
+          for (const it of K.items){ if (it.got) continue; for (const e of IN.eff){ if (!e.active || e.kind === 'mouse') continue; if (tipScene(e).distanceTo(it.P) < 0.13){ it.got = true; it.m.visible = false; K.picks++; ST.hits++; pulse(e, 0.6, 40); blip(990, {to:1600, dur:0.14, gain:0.18}); break; } } }
+          if (Math.hypot(h.x - B.x, h.z - B.z) < 0.3){ K.lap++; blip(660, {to:990, dur:0.2, gain:0.14}); if (K.lap >= p.laps){ K.time = T.el; endStation(); return; } K.toEnd = !K.toEnd; voiceOnly('Demi-tour. Revenez en suivant la ligne.'); }
+          return; }
+      },
+      taskResult(){ const L = T.order.map(id => T.res[id]).filter(Boolean); if (T.st){ const r = stationResult(T.st); if (r) L.push(r + ' (interrompu)'); } if (!L.length) return '';
+        return [`Salle d’exercices — zone ${fr1(Z.A*2)} × ${fr1(Z.B*2)} m`].concat(L).join(' · '); },
+    };
+    return ret;
+  }
+},
 targets: {
   cat:'Interaction', name:'Cibles à viser', tag:'Mouvements tête-yeux actifs',
   info:'Exercice actif : orienter la tête pour placer le réticule (centre du champ) sur chaque cible et la maintenir jusqu’à remplissage du cercle. Amplitude, disposition, durée de vie et décor en mouvement réglables. Score, temps de réaction et vitesse de tête enregistrés dans le journal.',
@@ -4066,6 +4260,7 @@ const SAY = {
   fusion: p => 'Regardez le centre de la cible et gardez-la unique. Vous voyez un rond rouge et une croix verte : si l’un des deux disparaît, dites-le. La cible va progressivement se dédoubler. Dès que vous la voyez double, appuyez, ou dites « double ». Ensuite, appuyez, ou dites « simple », dès qu’elle redevient unique.',
   vfac: p => 'Regardez le point rouge au centre de la grande carte de points. En fusionnant bien, vous allez voir un anneau en relief, ouvert d’un côté. Indiquez l’ouverture de l’anneau : en haut, en bas, à gauche ou à droite, avec les flèches, le joystick, ou à voix haute.' + ({stereo:' Le relief va devenir de plus en plus fin : répondez même si vous n’êtes pas sûr.', flip:' La carte va sauter : refaites la fusion le plus vite possible à chaque fois.', jump:' La carte va passer de près à loin : refaites la fusion le plus vite possible.', ramp:' L’exercice devient plus difficile à chaque bonne réponse.'})[p.mode],
   brock: p => p.mode === 'jump' ? 'Regardez la perle qui s’allume. Vous devez voir deux cordons qui se croisent en X exactement sur cette perle. Appuyez brièvement quand vous voyez bien le X. Suivez la perle allumée à chaque changement.' : 'Regardez la perle rouge : vous devez voir deux cordons qui se croisent en X sur elle. Rapprochez-la de vous avec le joystick ou en la pinçant, en gardant le X sur la perle. Appuyez brièvement dès que le X se défait.',
+  salle: p => 'Nous allons d’abord délimiter la zone libre. Marchez jusqu’à un coin de la zone, puis appuyez sur la gâchette, ou pincez les doigts. Faites de même dans les quatre coins. Ensuite, je vous indiquerai les postes d’exercice, signalés par un repère lumineux vert.',
   sort: p => ({color:'Prenez chaque objet et rangez-le dans le bac de la même couleur.', shape:'Prenez chaque objet et rangez-le dans le bac de la même forme.', switch:'Rangez chaque objet selon la règle affichée. Attention, la règle va changer en cours de route.'}[p.rule] || '') + handSay(p),
 };
 function sceneSay(id){ const f = SAY[id]; try{ return typeof f === 'function' ? f(P[id]) : (f || ''); }catch(e){ return ''; } }
