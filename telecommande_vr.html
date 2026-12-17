@@ -177,6 +177,11 @@ details details{margin-top:8px}
       <label class="check"><input type="checkbox" data-g="auto"> Démarrer automatiquement à l’entrée en VR</label>
       <label class="check"><input type="checkbox" data-g="voice"> Consignes dites à voix haute (exercices et tests)</label>
       <label class="check"><input type="checkbox" data-g="guide"> Personnage guide (Opti) dans une bulle pendant les consignes</label>
+      <div class="prm"><label>Voix d’Opti (lue par cet ordinateur)</label><select id="voiceSel"><option value="">Voix française par défaut</option></select></div>
+      <div class="prm"><label>Débit de la voix <span id="vRateV">0,95</span></label><input type="range" id="vRate" min="0.7" max="1.3" step="0.05" value="0.95"></div>
+      <div class="prm"><label>Hauteur de la voix <span id="vPitchV">1,00</span></label><input type="range" id="vPitch" min="0.6" max="1.6" step="0.05" value="1"></div>
+      <button class="btn wide" id="btnVoiceTest">Écouter la voix</button>
+      <div id="voiceHint" style="font-size:12px;color:#94a3b8;margin:4px 0 8px"></div>
       <label class="check"><input type="checkbox" data-g="adapt"> Progression automatique (exercices œil-main)</label>
 
       <details>
@@ -422,7 +427,17 @@ function renderSession(){
 
 /* ---------- Consignes et résultat ---------- */
 let lastSayN = null, pcVoice = null;
-function pickPcVoice(){ try{ const v = speechSynthesis.getVoices().filter(x => /^fr/i.test(x.lang)); pcVoice = v.find(x => /fr[-_]FR/i.test(x.lang)) || v[0] || null; }catch(e){} }
+// voix de l’ordinateur : choix enregistré dans ce navigateur ; les voix « Natural » / « Online » (Edge) sont les plus naturelles
+const frV = x => Number(x).toFixed(2).replace('.', ',');
+let vRate = +(ls('vv_rate') || 0.95), vPitch = +(ls('vv_pitch') || 1);
+function pickPcVoice(){ try{ const all = speechSynthesis.getVoices(), v = all.filter(x => /^fr/i.test(x.lang)), want = ls('vv_voice');
+  const nat = v.filter(x => /natural|online|neural/i.test(x.name));
+  pcVoice = v.find(x => x.name === want) || nat.find(x => /fr[-_]FR/i.test(x.lang)) || v.find(x => /fr[-_]FR/i.test(x.lang)) || v[0] || null;
+  const sel = document.getElementById('voiceSel'); if (!sel) return;
+  sel.innerHTML = v.length ? v.map(x => `<option value="${esc(x.name)}"${pcVoice && x.name === pcVoice.name ? ' selected' : ''}>${esc(x.name.replace(/^Microsoft\s+/, '').replace(/\s*-\s*French.*$/i, ''))} (${esc(x.lang)})${/natural|online|neural/i.test(x.name) ? ' — naturelle' : ''}</option>`).join('') : '<option value="">Aucune voix française sur cet ordinateur</option>';
+  document.getElementById('voiceHint').textContent = v.length + ' voix française' + (v.length > 1 ? 's' : '') + ' disponible' + (v.length > 1 ? 's' : '') + (nat.length ? ' (dont ' + nat.length + ' naturelle' + (nat.length > 1 ? 's' : '') + ')' : ' — pour des voix plus naturelles, ouvrez la télécommande dans Microsoft Edge');
+}catch(e){} }
+function sayPc(text){ const u = new SpeechSynthesisUtterance(text); if (pcVoice){ u.voice = pcVoice; u.lang = pcVoice.lang; } else u.lang = 'fr-FR'; u.rate = vRate; u.pitch = vPitch; return u; }
 if ('speechSynthesis' in window){ pickPcVoice(); try{ speechSynthesis.onvoiceschanged = pickPcVoice; }catch(e){} }
 function renderSay(){
   const on = online(), sy = on && HS.say;
@@ -431,7 +446,7 @@ function renderSay(){
   if (lastSayN === null || lastSayN > sy.n){ lastSayN = sy.n; return; }
   if (sy.n > lastSayN){ lastSayN = sy.n;
     // le casque n'a pas de voix française : l'ordinateur lit la consigne
-    if (!HS.tts && HS.g && HS.g.voice && 'speechSynthesis' in window){ try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(sy.text); if (pcVoice){ u.voice = pcVoice; u.lang = pcVoice.lang; } else u.lang = 'fr-FR'; u.rate = 0.95;
+    if (!HS.tts && HS.g && HS.g.voice && 'speechSynthesis' in window){ try{ speechSynthesis.cancel(); const u = sayPc(sy.text);
       // Opti (bulle du casque) suit la voix de l’ordinateur : début et fin de phrase envoyés au casque
       const n = sy.n; u.onstart = () => { if (n === lastSayN) send({type:'tts', on:1}); }; u.onend = () => { if (n === lastSayN) send({type:'tts', on:0}); }; speechSynthesis.speak(u); }catch(e){} } }
 }
@@ -674,6 +689,11 @@ $('#btnRecenter').onclick = () => send({type:'recenter'});
 $('#btnPeek').onclick = () => send({type:'peek'});
 $('#btnSafety').onclick = () => send({type:'safety'});
 $('#btnSay').onclick = () => send({type:'say'});
+$('#voiceSel').onchange = e => { ls('vv_voice', e.target.value); pickPcVoice(); };
+$('#vRate').value = vRate; $('#vRateV').textContent = frV(vRate); $('#vPitch').value = vPitch; $('#vPitchV').textContent = frV(vPitch);
+$('#vRate').oninput = e => { vRate = +e.target.value; ls('vv_rate', vRate); $('#vRateV').textContent = frV(vRate); };
+$('#vPitch').oninput = e => { vPitch = +e.target.value; ls('vv_pitch', vPitch); $('#vPitchV').textContent = frV(vPitch); };
+$('#btnVoiceTest').onclick = () => { try{ speechSynthesis.cancel(); speechSynthesis.speak(sayPc('Bonjour, je suis Opti. Je vais vous guider pendant les exercices.')); }catch(e){} };
 $('#btnReset').onclick = () => { send({type:'reset'}); toast('Remise à zéro envoyée au casque'); };
 window.addEventListener('keydown', e => {
   if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey || !online()) return;
