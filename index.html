@@ -2294,6 +2294,9 @@ space: {
   ],
   build(p){
     const root = new THREE.Group(), mod = new THREE.Group(); mod.position.y = EYE; root.add(mod);
+    // voile de sécurité (attaché à la tête) : s’assombrit quand la tête s’approche d’une paroi du module
+    const head = new THREE.Group(), veil = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), new THREE.MeshBasicMaterial({color:0x000000, side:THREE.BackSide, transparent:true, opacity:0, depthTest:false, depthWrite:false, toneMapped:false})); veil.renderOrder = 9999; veil.visible = false; head.add(veil);
+    const modOff = new THREE.Vector3(), _hw = new THREE.Vector3(); let veilA = 0, blackT = 0, warnT = 0, wallD = 9;
     const D = 1.05, HW = 0.7, Z1 = 4, Z0 = -7, L = Z1 - Z0, ZC = (Z1 + Z0)/2;
     // ---------- extérieur : Terre, nuages, atmosphère, soleil, étoiles ----------
     const space = new THREE.Group(); mod.add(space);
@@ -2423,20 +2426,26 @@ space: {
     const RAD = [0.17, 0.17, 0.1, 0.08, 0.11, 0.13];
     let pushes = 0, nextApp = rand(6, 12);
     return {
-      root, background:new THREE.Color(0x000000), env:roomEnv(), exposure:0.9, handsFree:true, _dbg:() => ({objs, HANDS, hl:_hl, pushes}),
+      root, head, background:new THREE.Color(0x000000), env:roomEnv(), exposure:0.9, handsFree:true, _dbg:() => ({objs, HANDS, hl:_hl, pushes, wallD, veilA, modOff}),
       hud(){ return p.push === '1' ? `objets repoussés : ${pushes}` : ''; },
-      live(){ return p.push === '1' ? `Objets repoussés : ${pushes}` : ''; },
+      live(){ return (p.push === '1' ? `Objets repoussés : ${pushes}` : '') + (wallD < 0.35 ? (p.push === '1' ? ' · ' : '') + '⚠ le patient s’approche de la paroi du module (vue assombrie)' : ''); },
       onStart(){ pushes = 0; nextApp = rand(5, 9); },
       update(dt,k){
         t += dt;
         q.setFromAxisAngle(AX[p.axis] || AX.roll, deg(p.rot)*k*dt); mod.quaternion.premultiply(q);
         qo.setFromAxisAngle(X, deg(p.orbit)*k*dt); space.quaternion.premultiply(qo);
         earth.rotation.x += (0.004 + deg(p.orbit)*0.25*k)*dt; clouds.rotation.x += (0.005 + deg(p.orbit)*0.27*k)*dt;
-        const dr = p.drift*k; mod.position.set(dr*Math.sin(t*0.31), EYE + dr*Math.sin(t*0.23 + 1.3), dr*0.8*Math.sin(t*0.17 + 2.1));
+        const dr = p.drift*k; mod.position.set(dr*Math.sin(t*0.31), EYE + dr*Math.sin(t*0.23 + 1.3), dr*0.8*Math.sin(t*0.17 + 2.1)).add(modOff);
         const kk = 0.25 + 0.75*k;
         // tête et mains dans le repère du module
         mod.updateMatrix(); _inv.copy(mod.matrix).invert();
-        camera.getWorldPosition(_hl); world.worldToLocal(_hl); _hl.applyMatrix4(_inv);
+        camera.getWorldPosition(_hl); world.worldToLocal(_hl); _hw.copy(_hl); _hl.applyMatrix4(_inv);
+        // parois : on ne peut pas arrêter un patient qui marche, donc la vue s’assombrit avant la paroi, puis le module se recentre sur lui
+        { const ax = Math.abs(_hl.x), ay = Math.abs(_hl.y); wallD = Math.min(D - ax, D - ay, 1.237 - (ax + ay)/Math.SQRT2, _hl.z - Z0, Z1 - _hl.z);
+          const tgtA = clamp((0.35 - wallD)/0.27, 0, 1); veilA += (tgtA - veilA)*Math.min(1, dt*(tgtA > veilA ? 12 : 3)); veil.material.opacity = veilA; veil.visible = veilA > 0.01;
+          warnT -= dt; if (wallD < 0.3 && warnT <= 0 && S.state === 'running'){ warnT = 6; voiceOnly('Restez assis, au centre. Ne vous déplacez pas.'); }
+          blackT = veilA > 0.95 ? blackT + dt : 0;
+          if (blackT > 1){ modOff.x += _hw.x - mod.position.x; modOff.y += _hw.y - mod.position.y; modOff.z += _hw.z - mod.position.z; blackT = 0; } }
         IN.eff.forEach((e, i) => { const H = HANDS[i]; if (!e.active || e.kind === 'mouse' || p.push === '0'){ H.ok = false; return; }
           _hp.copy(e.tip).applyMatrix4(_inv); if (H.ok) H.v.subVectors(_hp, H.p).divideScalar(Math.max(dt, 1e-3)); else H.v.set(0,0,0);
           H.p.copy(_hp); H.palm.copy(e.palm).applyMatrix4(_inv); H.ok = true; H.e = e; });
