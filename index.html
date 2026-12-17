@@ -3570,6 +3570,7 @@ ppc: {
   params:[
     {key:'start', label:'Distance de départ', unit:'cm', min:20, max:80, step:5, value:50},
     {key:'speed', label:'Vitesse de la cible', unit:'cm/s', min:0.5, max:8, step:0.5, value:3},
+    {key:'minD', label:'Distance minimale (arrêt de la cible)', unit:'cm', min:3, max:12, step:1, value:5, hint:'en dessous de 3 à 4 cm, chaque œil ne voit plus la cible dans le casque (hors du champ côté nez)'},
     {key:'trials', label:'Nombre de mesures', unit:'', min:1, max:6, step:1, value:3},
     {key:'target', label:'Support de la cible', type:'select', value:'card', options:[['card','Réglette (carte avec cible au choix)'],['light','Point lumineux'],['pen','Pointe de crayon']]},
     {key:'shape', label:'Cible de fixation', type:'select', value:'E', options:FIX_OPTS},
@@ -3593,7 +3594,7 @@ ppc: {
     const red = 0xff3b30;
     const tL = eyeOnly(makeTarget(p.filter === 'L' ? red : 0xffffff), 'L'), tR = eyeOnly(makeTarget(p.filter === 'R' ? red : 0xffffff), 'R'); head.add(tL, tR);
     const T = {i:0, ph:'wait', t:0, d:p.start, res:[], cur:null};
-    const N = Math.max(1, p.trials|0), MIN = 2;
+    const N = Math.max(1, p.trials|0), MIN = () => clamp(p.minD || 5, 3, 12);
     const setD = () => { for (const o of [tL, tR]) o.position.set(0, -0.005, -T.d/100); };
     setD();
     const press = () => {
@@ -3618,7 +3619,7 @@ ppc: {
         T.t += dt;
         if (T.ph === 'wait'){ if (!sayBusy() && T.t > 0.8){ T.ph = 'in'; T.t = 0; } return; }
         if (anyPress() && (T.ph === 'in' || T.ph === 'out')) press();
-        if (T.ph === 'in'){ T.d = Math.max(MIN, T.d - p.speed*dt); if (T.d <= MIN){ T.cur = {br:null, rec:null}; T.ph = 'hold'; T.t = 0; } }
+        if (T.ph === 'in'){ T.d = Math.max(MIN(), T.d - p.speed*dt); if (T.d <= MIN()){ T.cur = {br:null, rec:null}; T.ph = 'hold'; T.t = 0; } }
         else if (T.ph === 'hold'){ if (T.t > 0.7){ T.ph = 'out'; T.t = 0; } }
         else if (T.ph === 'out'){ T.d = Math.min(p.start, T.d + p.speed*dt); if (T.d >= p.start){ T.cur.rec = null; T.res.push(T.cur); T.cur = null; T.i++; T.ph = 'reset'; T.t = 0; } }
         else if (T.ph === 'reset'){ T.d = Math.min(p.start, T.d + 25*dt); if (T.d >= p.start && T.t > 1.5){ if (T.i >= N){ T.ph = 'done'; endTest(); return; } T.ph = 'in'; T.t = 0; } }
@@ -3626,8 +3627,8 @@ ppc: {
       },
       taskResult(){
         if (!T.res.length) return ''; const b = avg('br'), r = avg('rec');
-        const parts = [`PPC (${tgt}, ${filt}, ${fr1(p.speed)} cm/s) : rupture moyenne ${b != null ? fmtCm(b) : 'non atteinte (cible jusqu’au nez)'}`, `récupération moyenne ${r != null ? fmtCm(r) : '—'}`];
-        T.res.forEach((x, i) => parts.push(`mesure ${i+1} : rupture ${x.br != null ? fmtCm(x.br) : '< ' + MIN + ' cm'}, récupération ${x.rec != null ? fmtCm(x.rec) : '—'}`));
+        const parts = [`PPC (${tgt}, ${filt}, ${fr1(p.speed)} cm/s) : rupture moyenne ${b != null ? fmtCm(b) : 'non atteinte (cible arrêtée à ' + MIN() + ' cm)'}`, `récupération moyenne ${r != null ? fmtCm(r) : '—'}`];
+        T.res.forEach((x, i) => parts.push(`mesure ${i+1} : rupture ${x.br != null ? fmtCm(x.br) : 'non atteinte (< ' + MIN() + ' cm)'}, récupération ${x.rec != null ? fmtCm(x.rec) : '—'}`));
         if (T.res.length >= 2){ const a = T.res.map(x => x.br).filter(x => x != null); if (a.length >= 2 && a[a.length-1] - a[0] > 2) parts.push('rupture de plus en plus lointaine au fil des mesures (fatigabilité)'); }
         parts.push('distances depuis le plan des yeux, accommodation fixe dans le casque'); return parts.join(' · ');
       },
