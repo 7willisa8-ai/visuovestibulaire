@@ -2292,7 +2292,7 @@ space: {
     {key:'objects', label:'Objets en apesanteur', unit:'', min:0, max:40, step:2, value:16, levels:[6,10,16,24,34], rebuild:true},
     {key:'push', label:'Repousser les objets avec les mains', type:'select', value:'1', options:[['1','Oui'],['0','Non']]},
     {key:'approach', label:'Objets qui viennent vers le patient', type:'select', value:'some', options:[['none','Jamais'],['some','De temps en temps'],['often','Souvent']]},
-    {key:'noise', label:'Bruit de fond', type:'select', value:'white', options:[['white','Bruit blanc'],['pink','Bruit rose (plus doux)'],['brown','Bruit brun (grave, ventilation)'],['none','Aucun']]},
+    {key:'noise', label:'Bruit de fond (en plus des sons d’ambiance)', type:'select', value:'none', options:[['none','Aucun (par défaut)'],['white','Bruit blanc'],['pink','Bruit rose (plus doux)'],['brown','Bruit brun (grave, ventilation)']]},
     {key:'noiseLvl', label:'Niveau du bruit de fond', unit:'', min:0, max:1, step:0.05, value:0.5},
   ],
   build(p){
