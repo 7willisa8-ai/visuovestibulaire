@@ -548,6 +548,19 @@ function drawViz(g, v, W, H){
     for (const [a,b,c] of (v.rows || [])) L(a, b, c);
     txt('Échelle : cercles tous les ' + (Rc > 12 ? 4 : 2) + ' cm', xa, H - 40*k, {f:F(18), c:'#64748b'});
   }
+  else if (v.type === 'bars'){
+    const G2 = v.groups || [], x0 = P0 + 14*k, lw = 190*k, bx = x0 + lw, bw = 430*k, all = G2.flatMap(g2 => g2.items.map(it => it[1])).filter(x => x != null), mx = Math.max(1, ...all)*1.15;
+    let y = top + 40*k; const bh = 30*k;
+    for (const g2 of G2){ txt(g2.label, x0, y, {f:F(21,650), c:'#e2e8f0'}); y += 18*k;
+      for (const [lab, val, col, alt] of g2.items){ y += bh + 12*k; txt(lab, x0 + 10*k, y - 8*k, {f:F(19), c:'#94a3b8'}); g.fillStyle = '#111c2b'; rr(bx, y - bh, bw, bh, 8*k); g.fill();
+        if (val != null){ g.fillStyle = col || '#38bdf8'; rr(bx, y - bh, Math.max(6*k, bw*val/mx), bh, 8*k); g.fill(); txt(fr(val, val < 10 && v.unit !== 'Δ' ? 1 : (Number.isInteger(Math.round(val*10)/10) ? 0 : 1)) + ' ' + (v.unit || ''), bx + Math.max(6*k, bw*val/mx) + 10*k, y - 8*k, {f:F(20,700), c:'#e2e8f0'}); }
+        else txt(alt || '—', bx + 12*k, y - 8*k, {f:F(19), c:'#64748b'}); }
+      y += 34*k; }
+    let yr = top + 50*k; const xa = 760*k, xb = W - 44*k; const L = (a, b2, c='#e2e8f0') => { txt(a, xa, yr, {f:F(21), c:'#94a3b8'}); txt(b2, xb, yr, {f:F(23,700), c, a:'right'}); yr += 44*k; };
+    for (const [a, b2, c] of (v.rows || [])){ g.font = F(23,700); if (g.measureText(b2).width > xb - xa - 200*k){ txt(a, xa, yr, {f:F(21), c:'#94a3b8'}); yr += 30*k; txt(b2, xa, yr, {f:F(19,600), c:c || '#e2e8f0'}); yr += 40*k; } else L(a, b2, c); }
+    if (v.note){ const words = v.note.split(' '); let line = '', yy = H - 70*k; g.font = F(17); const lines = []; for (const w of words){ const t = line ? line + ' ' + w : w; if (g.measureText(t).width > W - 2*P0 - 20*k && line){ lines.push(line); line = w; } else line = t; } if (line) lines.push(line);
+      yy = H - 22*k - (lines.length - 1)*24*k; for (const l of lines){ txt(l, x0, yy, {f:F(17), c:'#64748b'}); yy += 24*k; } }
+  }
   else if (v.type === 'text'){
     let y = top + 30*k; const maxW = W - 2*P0 - 20*k;
     for (const l of (v.lines || [])){ g.font = F(26); const words = String(l).split(' '); let line = '';
