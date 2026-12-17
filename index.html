@@ -4580,7 +4580,18 @@ let ttsVoice = null, ttsOK = false;
 function pickVoice(){ try{ const v = speechSynthesis.getVoices().filter(x => /^fr/i.test(x.lang)); ttsVoice = v.find(x => /fr[-_]FR/i.test(x.lang)) || v[0] || null; ttsOK = !!ttsVoice; }catch(e){ ttsOK = false; } }
 if ('speechSynthesis' in window){ pickVoice(); try{ speechSynthesis.onvoiceschanged = pickVoice; }catch(e){} }
 const SAYQ = {n:0, text:'', until:0};
-function speakText(text){ if (!G.voice || !ttsOK || !text) return; try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = ttsVoice; u.lang = ttsVoice.lang; u.rate = 0.95; speechSynthesis.speak(u); }catch(e){} }
+// Synthèse vocale robuste : le navigateur du casque perd parfois une phrase lancée juste après cancel(), ou reste bloqué en pause après une longue inactivité
+let SPK = 0;
+function speakText(text){ if (!G.voice || !text || !('speechSynthesis' in window)) return; if (!ttsOK) pickVoice(); if (!ttsOK) return;
+  const n = ++SPK, say = () => { const u = new SpeechSynthesisUtterance(text); u.voice = ttsVoice; u.lang = ttsVoice.lang; u.rate = 0.95; speechSynthesis.speak(u); };
+  try{ speechSynthesis.cancel(); speechSynthesis.resume(); }catch(e){}
+  setTimeout(() => { if (n !== SPK) return; try{ say(); }catch(e){}
+    setTimeout(() => { if (n !== SPK) return; try{ if (!speechSynthesis.speaking && !speechSynthesis.pending){ speechSynthesis.cancel(); speechSynthesis.resume(); say(); } }catch(e){} }, 1200); }, 80); }
+function resetAll(){
+  if (S.state !== 'idle') killSession('Remise à zéro');
+  try{ SPK++; speechSynthesis.cancel(); speechSynthesis.resume(); }catch(e){} pickVoice(); SAYQ.until = 0;
+  S.state = 'idle'; S.k = 0; loadScene(current, true); refreshButtons(); toast('Remise à zéro'); if (window.VV && window.VV.RC) window.VV.RC.push();
+}
 // Les consignes sont uniquement dites à voix haute (casque, ou ordinateur de la télécommande) : rien ne s'affiche devant le patient.
 function consigne(text, title){ if (!text) return; SAYQ.n++; SAYQ.text = text; SAYQ.until = G.voice ? performance.now() + (1 + text.split(/\s+/).length*0.38)*1000 : 0; speakText(text); if (window.VV && window.VV.RC) window.VV.RC.push(); }
 function sayScene(){ consigne(sceneSay(current)); }
@@ -4649,7 +4660,7 @@ function startSession(delay=0){
   ADAPT.win = []; HAND.req = 'right'; NOTE.until = 0; sayScene();
 }
 function togglePause(){
-  if (S.state === 'idle') startSession(); else if (S.state === 'running') S.state = 'paused'; else if (S.state === 'paused') S.state = 'running'; else if (S.state === 'countdown'){ S.state = 'running'; recenterIn = 2; }
+  if (S.state === 'idle') startSession(); else if (S.state === 'stopping'){ killSession(); startSession(); } else if (S.state === 'running') S.state = 'paused'; else if (S.state === 'paused') S.state = 'running'; else if (S.state === 'countdown'){ S.state = 'running'; recenterIn = 2; }
   refreshButtons();
 }
 function stopSession(reason='Arrêt progressif'){ if (S.state === 'idle' || S.state === 'stopping') return; if (S.state === 'countdown'){ S.state = 'idle'; refreshButtons(); return; } S.reason = reason; S.state = 'stopping'; refreshButtons(); }
@@ -4981,6 +4992,7 @@ const RC = (() => {
       case 'safety': if ($('#safety').classList.contains('show')) $('#btnSafetyOk').click(); break;
       case 'hello': sendCatalog(); break;
       case 'say': sayScene(); break;
+      case 'reset': resetAll(); break;
       case 'act': if (inst && inst.onAct) inst.onAct(String(c.a)); break;
     }
   }

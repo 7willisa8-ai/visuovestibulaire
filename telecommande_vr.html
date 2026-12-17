@@ -150,6 +150,7 @@ details details{margin-top:8px}
       <button class="btn" id="btnPeek">État dans le casque</button>
       <button class="btn danger big wide" id="btnKill">Arrêt immédiat</button>
       <button class="btn wide" id="btnSay">Répéter la consigne</button>
+      <button class="btn wide" id="btnReset" title="Arrête l’exercice, remet la scène à son état de départ et réinitialise la voix">Remise à zéro de l’exercice</button>
     </div>
     <div class="say" id="sayBox"></div>
     <div class="act" id="actBox"><h2>Suivi en direct</h2><div class="actlive" id="actLive"></div><canvas id="actViz" width="1200" height="700" style="width:100%;display:none;border-radius:10px;margin:8px 0"></canvas><div class="acthint" id="actHint"></div><div class="actbtns" id="actBtns"></div></div>
@@ -412,7 +413,7 @@ function renderSession(){
   $('#btnToggle').disabled = !on || st === 'stopping' || HS.safety;
   $('#btnStop').disabled = !on || st === 'idle' || st === 'stopping';
   $('#btnKill').disabled = !on || st === 'idle';
-  $('#btnRecenter').disabled = !on; $('#btnPeek').disabled = !on; $('#btnSay').disabled = !on;
+  $('#btnRecenter').disabled = !on; $('#btnPeek').disabled = !on; $('#btnSay').disabled = !on; $('#btnReset').disabled = !on;
   renderSay(); renderResult(); renderActs();
   $('#bnSafety').classList.toggle('show', !!(on && HS.safety));
   $('#bnXR').classList.toggle('show', !!(on && !HS.xr && !HS.card && !HS.safety));
@@ -670,6 +671,7 @@ $('#btnRecenter').onclick = () => send({type:'recenter'});
 $('#btnPeek').onclick = () => send({type:'peek'});
 $('#btnSafety').onclick = () => send({type:'safety'});
 $('#btnSay').onclick = () => send({type:'say'});
+$('#btnReset').onclick = () => { send({type:'reset'}); toast('Remise à zéro envoyée au casque'); };
 window.addEventListener('keydown', e => {
   if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey || !online()) return;
   const k = e.key.toLowerCase();
