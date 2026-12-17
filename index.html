@@ -4037,6 +4037,7 @@ hess: {
     const area = pts => { const P = pts.slice(1).filter(Boolean); if (P.length < 8) return null; let s = 0; for (let i = 0; i < 8; i++){ const a = P[i], b = P[(i+1) % 8]; s += a[2]*b[3] - b[2]*a[3]; } return Math.abs(s)/2; };
     const dTxt = (dx, dy) => { const h = Math.abs(dx) < 0.5 ? '' : `${fr1(Math.abs(dx))}° ${dx > 0 ? 'à droite' : 'à gauche'}`, v = Math.abs(dy) < 0.5 ? '' : `${fr1(Math.abs(dy))}° ${dy > 0 ? 'en haut' : 'en bas'}`; return [h, v].filter(Boolean).join(', ') || 'aligné (< 0,5°)'; };
     const chartName = f => f === 'R' ? 'Œil gauche (OD fixateur)' : 'Œil droit (OG fixateur)';
+    const vz = () => ({type:'hess', title:'Écran de Hess-Lancaster', ecc:p.ecc, charts:[['L', T.res.R, 'Œil gauche (OD fixe)'], ['R', T.res.L, 'Œil droit (OG fixe)']].map(([e, pts, label]) => ({eye:e, label, pts:pts.map(r => r ? r.map(x => Math.round(x*10)/10) : null)}))});
     setEyes();
     return {
       root, head, background:E.bg, fog:E.fog, env:E.env, exposure:E.exposure, noHud:true, untimed:true, hideHands:true, _dbg:() => T,
@@ -4051,7 +4052,10 @@ hess: {
       update(dt, k){
         E.upd(dt, k);
         if (S.state !== 'running'){ red.visible = green.visible = false; return; }
-        T.t += dt; aim(dt); red.visible = true; green.visible = T.has && T.ph === 'run'; place();
+        T.t += dt; aim(dt);
+        // secours : joystick pour déplacer la croix verte si le pointage n’est pas disponible
+        for (const e of IN.eff){ if (!e.active || !e.src || !e.src.gamepad) continue; if (Math.hypot(e.ax.x, e.ax.y) > 0.2){ T.g.x = clamp(T.g.x + e.ax.x*15*dt, -45, 45); T.g.y = clamp(T.g.y - e.ax.y*15*dt, -40, 40); T.has = true; T.stick = 1; } }
+        red.visible = true; green.visible = T.has && T.ph === 'run'; place();
         if (T.ph === 'wait' || T.ph === 'pause'){ if (!sayBusy() && T.t > 0.8){ T.ph = 'run'; T.t = 0; } return; }
         if (T.ph === 'run' && anyPress()) validate();
       },
@@ -4065,11 +4069,8 @@ hess: {
         if (aR && aL){ const big = Math.max(aR, aL), sm = Math.min(aR, aL), r = sm/big; parts.push(`surface des champs : ${r > 0.9 ? 'comparable (rapport ' + fr1(r*100, 0) + ' %)' : 'champ ' + (aR < aL ? 'de l’œil gauche' : 'de l’œil droit') + ' plus petit (' + fr1(r*100, 0) + ' % de l’autre) — oriente vers cet œil'}`); }
         parts.push(`positions à ${p.ecc}° ; écarts de l’œil qui voit la croix verte`); return parts.join(' · ');
       },
-      resultViz(){
-        if (!T.res.R.length && !T.res.L.length) return null;
-        const charts = [['L', T.res.R, 'Œil gauche (OD fixe)'], ['R', T.res.L, 'Œil droit (OG fixe)']].map(([e, pts, label]) => ({eye:e, label, pts:pts.map(r => r ? r.map(x => Math.round(x*10)/10) : null)}));
-        return {type:'hess', title:'Écran de Hess-Lancaster', ecc:p.ecc, charts};
-      },
+      resultViz(){ if (!T.res.R.length && !T.res.L.length) return null; return vz(); },
+      liveViz(){ const v = vz(), f = fx(); if (f && T.ph !== 'done'){ const [x, y] = tgt(); v.cur = {eye:other(f), x, y, gx:Math.round(T.g.x*10)/10, gy:Math.round(T.g.y*10)/10, has:T.has}; v.title = 'Écran de Hess-Lancaster — en direct'; } return v; },
     };
   }
 },
@@ -4931,11 +4932,12 @@ const RC = (() => {
       elapsed:Math.round(S.elapsed), k:Math.round(S.k*100)/100, head:Math.round(HT.vel), hud:hudTxt,
       scene:current, level:activeLevel, p:P[current], g, warn:$('#warn').textContent,
       safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), ack:lastSeq || 0, say:{n:SAYQ.n, text:SAYQ.text}, tts:ttsOK, result:RESULT.n ? {n:RESULT.n, text:RESULT.text, scene:RESULT.scene, viz:!!RESULT.viz} : null,
-      live:live(), acts:acts() };
+      live:live(), acts:acts(), lviz:lviz() };
   }
 
   function live(){ try{ return inst && inst.live && S.state !== 'idle' ? String(inst.live()) : (inst && inst.live ? String(inst.live()) : ''); }catch(e){ return ''; } }
   function acts(){ try{ return inst && inst.acts && S.state !== 'idle' ? inst.acts() : null; }catch(e){ return null; } }
+  function lviz(){ try{ return inst && inst.liveViz && S.state !== 'idle' ? inst.liveViz() : null; }catch(e){ return null; } }
   async function put(path, data, keepalive=false){
     const r = await fetch(base() + path + '.json', { method:'PUT', body:JSON.stringify(data), keepalive });
     if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'accès refusé par les règles Firebase' : 'HTTP ' + r.status);

@@ -152,7 +152,7 @@ details details{margin-top:8px}
       <button class="btn wide" id="btnSay">Répéter la consigne</button>
     </div>
     <div class="say" id="sayBox"></div>
-    <div class="act" id="actBox"><h2>Suivi en direct</h2><div class="actlive" id="actLive"></div><div class="acthint" id="actHint"></div><div class="actbtns" id="actBtns"></div></div>
+    <div class="act" id="actBox"><h2>Suivi en direct</h2><div class="actlive" id="actLive"></div><canvas id="actViz" width="1200" height="700" style="width:100%;display:none;border-radius:10px;margin:8px 0"></canvas><div class="acthint" id="actHint"></div><div class="actbtns" id="actBtns"></div></div>
     <div class="result" id="resBox"><h2>Résultat du dernier exercice</h2><div id="resScene" style="font-size:12px;color:#86efac;margin-bottom:4px"></div>
       <canvas id="resViz" width="1200" height="700"></canvas><ul id="resList"></ul>
       <div class="resbtns"><button class="btn" id="btnResPng">Exporter l’image (PNG)</button><button class="btn" id="btnResTxt">Copier le texte</button></div></div>
@@ -571,11 +571,15 @@ function drawViz(g, v, W, H){
       for (let d = -R; d <= R + 1e-6; d += 5){ g.strokeStyle = d === 0 ? '#475569' : (d % 15 === 0 ? '#2a3a50' : '#1a2536'); g.lineWidth = (d === 0 ? 2 : 1)*k; g.beginPath(); g.moveTo(X(d), Y(-R)); g.lineTo(X(d), Y(R)); g.moveTo(X(-R), Y(d)); g.lineTo(X(R), Y(d)); g.stroke(); }
       const ring = (f, col, w, dash) => { g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w*k; g.beginPath(); ORD.slice(1).forEach((o, i) => { const q = f(i + 1); if (!q) return; i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1])); }); g.closePath(); g.stroke(); g.setLineDash([]); };
       ring(i => [ORD[i][0]*ecc, ORD[i][1]*ecc], '#64748b', 2, [8*k, 6*k]);
-      const P = c.pts || [], col = c.eye === 'L' ? '#38bdf8' : '#fb923c';
-      if (P.length >= 9 && P.slice(1, 9).every(Boolean)) ring(i => [P[i][2], P[i][3]], col, 3);
+      // Firebase peut renvoyer un tableau à trous sous forme d’objet : on normalise
+      const P = Array.isArray(c.pts) ? c.pts : Object.keys(c.pts || {}).reduce((a, i) => (a[+i] = c.pts[i], a), []), col = c.eye === 'L' ? '#38bdf8' : '#fb923c';
+      g.strokeStyle = col; g.lineWidth = 3*k; for (let i = 1; i <= 8; i++){ const a = P[i], b = P[i === 8 ? 1 : i + 1]; if (a && b){ g.beginPath(); g.moveTo(X(a[2]), Y(a[3])); g.lineTo(X(b[2]), Y(b[3])); g.stroke(); } }
       P.forEach(q => { if (!q) return; g.strokeStyle = 'rgba(226,232,240,.35)'; g.lineWidth = 1.5*k; g.beginPath(); g.moveTo(X(q[0]), Y(q[1])); g.lineTo(X(q[2]), Y(q[3])); g.stroke();
         g.fillStyle = '#94a3b8'; g.beginPath(); g.arc(X(q[0]), Y(q[1]), 4*k, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(X(q[2]), Y(q[3]), 7*k, 0, 7); g.fill(); });
-      if (!P.length) txt('non mesuré', cx, cy, {f:F(22), c:'#64748b', a:'center'});
+      const cu = v.cur; if (cu && cu.eye === c.eye){ g.strokeStyle = '#facc15'; g.lineWidth = 3*k; g.beginPath(); g.arc(X(cu.x), Y(cu.y), 13*k, 0, 7); g.stroke();
+        if (cu.has){ g.strokeStyle = '#f8fafc'; g.lineWidth = 2.5*k; g.beginPath(); g.moveTo(X(cu.gx) - 10*k, Y(cu.gy)); g.lineTo(X(cu.gx) + 10*k, Y(cu.gy)); g.moveTo(X(cu.gx), Y(cu.gy) - 10*k); g.lineTo(X(cu.gx), Y(cu.gy) + 10*k); g.stroke(); }
+        txt('en cours', x0 + pw - 10*k, y0 + 22*k, {f:F(16,700), c:'#facc15', a:'right'}); }
+      if (!P.filter(Boolean).length && !(cu && cu.eye === c.eye)) txt('non mesuré', cx, cy, {f:F(22), c:'#64748b', a:'center'});
       txt(`grille 5° · positions à ${ecc}°`, cx, y0 + pw + 26*k, {f:F(16), c:'#64748b', a:'center'}); });
   }
   else if (v.type === 'text'){
@@ -640,7 +644,9 @@ $('#btnResTxt').onclick = async () => { if (!resCur) return; const t = (resCur.s
 let actSig = '';
 function renderActs(){
   const on = online(), A = on && HS.acts, L = on && HS.live && HS.state !== 'idle' ? HS.live : '';
-  $('#actBox').classList.toggle('show', !!(A || L)); $('#actLive').textContent = L || '';
+  const LV = on && HS.lviz && HS.state !== 'idle' ? HS.lviz : null;
+  $('#actBox').classList.toggle('show', !!(A || L || LV)); $('#actLive').textContent = L || '';
+  const cv = $('#actViz'); cv.style.display = LV ? 'block' : 'none'; const ls = LV ? JSON.stringify(LV) : ''; if (LV && ls !== cv._sig){ cv._sig = ls; try{ drawViz(cv.getContext('2d'), LV, 1200, 700); }catch(e){} }
   const sig = A ? JSON.stringify(A) : ''; if (sig === actSig) return; actSig = sig;
   const box = $('#actBtns'); box.innerHTML = ''; box.className = 'actbtns' + (A ? ' ' + (A.layout === 'cross' ? 'cross' : A.layout === 'row' ? 'row' : '') : '');
   $('#actHint').textContent = A && A.hint ? A.hint : '';
