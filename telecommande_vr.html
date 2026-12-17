@@ -465,15 +465,15 @@ function drawViz(g, v, W, H){
 
   if (v.type === 'svv'){
     // cadran : angles réels
-    const cx = 270*k, cy = 390*k, R = 230*k, tr = v.trials || [];
+    const cx = 270*k, cy = 390*k, R = 230*k, tr = v.trials || [], EY = (v.eyes && v.eyes.length > 1) ? v.eyes : null, ECOL = {OD:'#f87171', OG:'#60a5fa', OU:'#c084fc'}, tcol = (t, al) => EY ? ECOL[t.e] + al : (t.s > 0 ? (al ? 'rgba(251,146,60,.55)' : '#fb923c') : (al ? 'rgba(96,165,250,.55)' : '#60a5fa'));
     g.fillStyle = '#05080f'; g.beginPath(); g.arc(cx, cy, R+14*k, 0, 7); g.fill();
     const lim = v.norm || 2.5; g.fillStyle = 'rgba(74,222,128,.16)';
     g.beginPath(); g.moveTo(cx,cy); g.arc(cx, cy, R, -Math.PI/2 - lim*Math.PI/180, -Math.PI/2 + lim*Math.PI/180); g.closePath(); g.fill();
     g.beginPath(); g.moveTo(cx,cy); g.arc(cx, cy, R, Math.PI/2 - lim*Math.PI/180, Math.PI/2 + lim*Math.PI/180); g.closePath(); g.fill();
     g.setLineDash([10*k, 8*k]); g.strokeStyle = '#94a3b8'; g.lineWidth = 2*k; g.beginPath(); g.moveTo(cx, cy-R); g.lineTo(cx, cy+R); g.stroke(); g.setLineDash([]);
     const line = (a, col, w) => { const t = a*Math.PI/180, dx = Math.sin(t)*R, dy = Math.cos(t)*R; g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(cx - dx, cy + dy); g.lineTo(cx + dx, cy - dy); g.stroke(); };
-    tr.forEach(t => line(t.a, t.s > 0 ? 'rgba(251,146,60,.55)' : 'rgba(96,165,250,.55)', 2.5*k));
-    if (tr.length) line(v.mean, '#facc15', 7*k);
+    tr.forEach(t => line(t.a, tcol(t, '8c'), 2.5*k));
+    if (EY) EY.forEach(e => line(e.mean, ECOL[e.e], 7*k)); else if (tr.length) line(v.mean, '#facc15', 7*k);
     txt('Vertical', cx, cy - R - 22*k, {f:F(20), c:'#94a3b8', a:'center'});
     txt('angles réels', cx, cy + R + 40*k, {f:F(19), c:'#64748b', a:'center'});
     // bande : valeurs chiffrées
@@ -483,14 +483,16 @@ function drawViz(g, v, W, H){
     g.strokeStyle = '#475569'; g.lineWidth = 2*k; g.beginPath(); g.moveTo(x0, yA + 70*k); g.lineTo(x1, yA + 70*k); g.stroke();
     for (let a = -span; a <= span; a += span > 12 ? 5 : 2){ g.beginPath(); g.moveTo(X(a), yA + 70*k); g.lineTo(X(a), yA + 80*k); g.stroke(); txt((a > 0 ? '+' : a < 0 ? '−' : '') + Math.abs(a) + '°', X(a), yA + 106*k, {f:F(19), c:'#94a3b8', a:'center'}); }
     g.strokeStyle = '#94a3b8'; g.setLineDash([6*k,6*k]); g.beginPath(); g.moveTo(X(0), yA - 70*k); g.lineTo(X(0), yA + 70*k); g.stroke(); g.setLineDash([]);
-    tr.forEach((t,i) => { g.fillStyle = t.s > 0 ? '#fb923c' : '#60a5fa'; g.beginPath(); g.arc(X(t.a), yA - 40*k + (i%5)*20*k, 9*k, 0, 7); g.fill(); });
-    if (tr.length){ g.fillStyle = '#facc15'; g.beginPath(); g.moveTo(X(v.mean), yA - 78*k); g.lineTo(X(v.mean) - 12*k, yA - 98*k); g.lineTo(X(v.mean) + 12*k, yA - 98*k); g.closePath(); g.fill(); }
+    tr.forEach((t,i) => { g.fillStyle = tcol(t, ''); g.beginPath(); g.arc(X(t.a), yA - 40*k + (i%5)*20*k, 9*k, 0, 7); g.fill(); });
+    if (EY) EY.forEach(e => { g.fillStyle = ECOL[e.e]; g.beginPath(); g.moveTo(X(e.mean), yA - 78*k); g.lineTo(X(e.mean) - 12*k, yA - 98*k); g.lineTo(X(e.mean) + 12*k, yA - 98*k); g.closePath(); g.fill(); });
+    else if (tr.length){ g.fillStyle = '#facc15'; g.beginPath(); g.moveTo(X(v.mean), yA - 78*k); g.lineTo(X(v.mean) - 12*k, yA - 98*k); g.lineTo(X(v.mean) + 12*k, yA - 98*k); g.closePath(); g.fill(); }
     txt('← antihoraire', x0, yA - 110*k, {f:F(19), c:'#94a3b8'}); txt('horaire →', x1, yA - 110*k, {f:F(19), c:'#94a3b8', a:'right'});
     let y = 430*k; const L = (a, b, c='#e2e8f0') => { txt(a, x0, y, {f:F(24), c:'#94a3b8'}); txt(b, x1, y, {f:F(26,700), c, a:'right'}); y += 40*k; };
-    L('Moyenne (' + (v.cond || '') + ')', tr.length ? num(v.mean) + '°' : '—', Math.abs(v.mean) > lim ? '#fbbf24' : '#4ade80');
-    L('Écart-type', tr.length ? fr(v.sd) + '°' : '—');
+    if (!EY){ L('Moyenne (' + (v.cond || '') + ')', tr.length ? num(v.mean) + '°' : '—', Math.abs(v.mean) > lim ? '#fbbf24' : '#4ade80');
+    L('Écart-type', tr.length ? fr(v.sd) + '°' : '—'); }
+    else if (EY.length >= 2 && EY[0].e === 'OD' && EY[1].e === 'OG') L('Écart OD − OG', num(EY[0].mean - EY[1].mean) + '°');
     if (v.extra) for (const [a,b] of v.extra) L(a, b);
-    { let lx = x0; for (const [t, c] of [['● départ à droite', '#fb923c'], ['● départ à gauche', '#60a5fa'], ['▼ moyenne', '#facc15'], ['▮ repère ±' + fr(lim) + '°', '#4ade80']]){ txt(t, lx, H - 30*k, {f:F(18), c}); g.font = F(18); lx += g.measureText(t).width + 22*k; } }
+    { let lx = x0; for (const [t, c] of [...(EY ? EY.map(e => ['● ' + e.e + ' (▼ moyenne)', ECOL[e.e]]) : [['● départ à droite', '#fb923c'], ['● départ à gauche', '#60a5fa'], ['▼ moyenne', '#facc15']]), ['▮ repère ±' + fr(lim) + '°', '#4ade80']]){ txt(t, lx, H - 30*k, {f:F(18), c}); g.font = F(18); lx += g.measureText(t).width + 22*k; } }
   }
 
   else if (v.type === 'dva'){
