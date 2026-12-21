@@ -125,6 +125,7 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
   <label class="check"><input type="checkbox" id="optGuide" checked> Personnage guide (Opti) pendant les consignes vocales</label>
   <label class="check"><input type="checkbox" id="optCoach" checked> Opti encourage pendant les exercices œil-main</label>
   <label>Voix d’Opti <select id="optVout"><option value="auto">Auto (casque s’il sait parler français, sinon ordinateur)</option><option value="casque">Toujours dans le casque</option><option value="pc">Toujours sur l’ordinateur de la télécommande</option></select></label>
+  <label>Voix du casque <select id="optHvoice"><option value="siwis_low">Siwis — féminine, rapide</option><option value="siwis">Siwis — féminine, plus naturelle (plus lente)</option><option value="tom">Tom — masculine (plus lente)</option><option value="upmc">UPMC — (plus lente)</option></select></label>
   <label>Ton d’Opti <select id="optTone"><option value="fun">Drôle (petit robot farceur)</option><option value="sober">Sobre</option></select></label>
   <label class="check"><input type="checkbox" id="optAdapt"> Progression automatique (exercices œil-main)</label>
   <div class="btns">
@@ -277,7 +278,7 @@ const rand = (a,b) => a + Math.random()*(b-a);
 const pick = a => a[(Math.random()*a.length)|0];
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 
-const G = {voice:true, vout:'auto', guide:true, tone:'fun', coach:true, adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
+const G = {voice:true, vout:'auto', hvoice:'siwis_low', guide:true, tone:'fun', coach:true, adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
 try{ const q = localStorage.getItem('vv-quality'); if (q) G.quality = q; }catch(e){}
 const HIGH = () => G.quality === 'high';
 
@@ -4727,11 +4728,105 @@ function probeVoice(){ if (!('speechSynthesis' in window) || ttsProbe === 'ok' |
   try{ const u = new SpeechSynthesisUtterance('Bonjour.'); u.lang = 'fr-FR'; u.volume = 0; let done = false;
     u.onstart = () => { done = true; ttsLang = true; ttsProbe = 'ok'; pickVoice(); }; u.onerror = () => { if (!done) ttsProbe = 'échec'; };
     speechSynthesis.speak(u); setTimeout(() => { if (!done){ ttsProbe = 'échec'; try{ speechSynthesis.cancel(); }catch(e){} pickVoice(); } }, 2500); }catch(e){ ttsProbe = 'échec'; } }
-const headSpeaks = () => G.vout === 'pc' ? false : G.vout === 'casque' ? ('speechSynthesis' in window) : (ttsOK || ttsLang);
+/* ---------- Voix d'Opti calculée dans le casque (Piper : synthèse vocale française libre, hors navigateur système) ----------
+   Le navigateur du Quest n'a plus de synthèse vocale : le casque télécharge une fois le modèle de voix (gardé ensuite en cache)
+   et calcule la voix dans un fil de travail séparé, pour ne jamais ralentir l'image en VR. */
+const PIPER_ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/';
+const PIPER_PHO = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
+const PIPER_HF = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/';
+const PIPER_VOICES = {siwis_low:'siwis/low/fr_FR-siwis-low', siwis:'siwis/medium/fr_FR-siwis-medium', tom:'tom/medium/fr_FR-tom-medium', upmc:'upmc/medium/fr_FR-upmc-medium'};
+const PIPER_WORKER = `(() => {
+let ort = null, sess = null, cfg = null, wasmMod = null, dataBuf = null, busy = false, gen = 0; const Q = [];
+const post = (m, tr) => self.postMessage(m, tr || []);
+async function getBuf(url, onp){ const c = await caches.open('vv-voix-1'); const hit = await c.match(url); if (hit) return await hit.arrayBuffer();
+  const res = await fetch(url, {mode:'cors'}); if (!res.ok) throw new Error('HTTP ' + res.status + ' (' + url.split('/').pop() + ')');
+  const total = +res.headers.get('Content-Length') || 0, rd = res.body.getReader(), parts = []; let got = 0;
+  for (;;){ const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; if (onp) onp(got, total); }
+  const blob = new Blob(parts); try{ await c.put(url, new Response(blob)); }catch(e){} return await blob.arrayBuffer(); }
+function phonemes(text){ return new Promise((res, rej) => { let ids = null;
+  self.createPiperPhonemize({ print: l => { try{ ids = JSON.parse(l).phoneme_ids; }catch(e){} }, printErr: () => {}, locateFile: f => f,
+    instantiateWasm: (imp, ok) => { WebAssembly.instantiate(wasmMod, imp).then(inst => ok(inst, wasmMod)); return {}; },
+    getPreloadedPackage: () => dataBuf.slice(0) })
+  .then(m => { try{ m.callMain(['-l', cfg.espeak.voice, '--input', JSON.stringify([{text}]), '--espeak_data', '/espeak-ng-data']); }catch(e){} ids && ids.length ? res(ids) : rej(new Error('phonèmes')); }, rej); }); }
+async function synth(text, rate){ const ids = await phonemes(text), sc = cfg.inference || {};
+  const feeds = { input: new ort.Tensor('int64', BigInt64Array.from(ids, v => BigInt(v)), [1, ids.length]), input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
+    scales: new ort.Tensor('float32', Float32Array.from([sc.noise_scale ?? 0.667, (sc.length_scale ?? 1)/rate, sc.noise_w ?? 0.8]), [3]) };
+  if ((cfg.num_speakers || 1) > 1) feeds.sid = new ort.Tensor('int64', BigInt64Array.from([0n]), [1]);
+  const out = await sess.run(feeds), k = Object.keys(out)[0]; return Float32Array.from(out[k].data); }
+async function pump(){ if (busy) return; busy = true;
+  while (Q.length){ const j = Q.shift(); if (j.g !== gen) continue; try{ const pcm = await synth(j.text, j.rate); if (j.g === gen) post({t:'audio', g:j.g, i:j.i, last:j.last, pcm}, [pcm.buffer]); }catch(e){ post({t:'err', g:j.g, i:j.i, last:j.last, msg:String(e && e.message || e)}); } }
+  busy = false; }
+self.onmessage = async ({data:m}) => {
+  if (m.t === 'init'){ try{
+      self.importScripts(m.ort + 'ort.wasm.min.js'); ort = self.ort; ort.env.wasm.wasmPaths = m.ort; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
+      self.importScripts(m.pho + '.js');
+      const P = {a:0, b:0, c:0}, prog = () => post({t:'prog', p:Math.min(99, Math.round(100*(P.a*0.2 + P.b*0.8)))});
+      wasmMod = await WebAssembly.compile(await getBuf(m.pho + '.wasm'));
+      dataBuf = await getBuf(m.pho + '.data', (g, t) => { P.a = t ? g/t : 0.5; prog(); }); P.a = 1;
+      cfg = JSON.parse(new TextDecoder().decode(await getBuf(m.model + '.onnx.json')));
+      const mb = await getBuf(m.model + '.onnx', (g, t) => { P.b = t ? g/t : 0.5; prog(); }); P.b = 1; prog();
+      sess = await ort.InferenceSession.create(new Uint8Array(mb), {executionProviders:['wasm'], graphOptimizationLevel:'all'});
+      const t0 = performance.now(); await synth('Bonjour.', 1); post({t:'ready', sr:(cfg.audio && cfg.audio.sample_rate) || 22050, warm:Math.round(performance.now() - t0)});
+    }catch(e){ post({t:'fail', msg:String(e && e.message || e)}); } }
+  else if (m.t === 'say'){ if (m.g > gen){ gen = m.g; } Q.push(m); pump(); }
+  else if (m.t === 'cancel'){ gen = Math.max(gen, m.g); Q.length = 0; }
+};
+})();`;
+const PIPER = {w:null, st:'off', prog:0, msg:'', sr:22050, voice:'', gen:0, srcs:[], tEnd:0, want:0, got:0, lastSeen:-1, talk:false, lip:0};
+function piperStatus(){ return PIPER.st === 'ready' ? 'prête (' + PIPER.voice + ')' : PIPER.st === 'load' ? 'téléchargement ' + PIPER.prog + ' %' : PIPER.st === 'fail' ? 'erreur : ' + PIPER.msg : 'non chargée'; }
+function piperInit(){
+  const v = PIPER_VOICES[G.hvoice] ? G.hvoice : 'siwis_low';
+  if (PIPER.w && PIPER.voice === v) return;
+  if (PIPER.w){ try{ PIPER.w.terminate(); }catch(e){} PIPER.w = null; }
+  if (!window.Worker || !window.WebAssembly || !window.caches){ PIPER.st = 'fail'; PIPER.msg = 'navigateur incompatible'; return; }
+  PIPER.voice = v; PIPER.st = 'load'; PIPER.prog = 0; PIPER.msg = '';
+  try{ PIPER.w = new Worker(URL.createObjectURL(new Blob([PIPER_WORKER], {type:'text/javascript'}))); }catch(e){ PIPER.st = 'fail'; PIPER.msg = 'fil de travail : ' + e.message; return; }
+  PIPER.w.onmessage = ({data:m}) => {
+    if (m.t === 'prog') PIPER.prog = m.p;
+    else if (m.t === 'ready'){ PIPER.st = 'ready'; PIPER.sr = m.sr; PIPER.prog = 100; PIPER.warm = m.warm; }
+    else if (m.t === 'fail'){ PIPER.st = 'fail'; PIPER.msg = m.msg; }
+    else if (m.t === 'audio') piperPlay(m);
+    else if (m.t === 'err'){ if (m.g === PIPER.gen && m.last) piperEndSoon(); }
+  };
+  PIPER.w.onerror = e => { PIPER.st = 'fail'; PIPER.msg = (e && e.message) || 'fil de travail'; };
+  PIPER.w.postMessage({t:'init', ort:PIPER_ORT, pho:PIPER_PHO, model:PIPER_HF + PIPER_VOICES[v]});
+}
+function piperStop(){ PIPER.gen++; try{ PIPER.w && PIPER.w.postMessage({t:'cancel', g:PIPER.gen}); }catch(e){} PIPER.srcs.forEach(s => { try{ s.stop(); }catch(e){} }); PIPER.srcs = []; PIPER.tEnd = 0; if (PIPER.talk){ PIPER.talk = false; GUIDE.end(); } }
+// découpe en phrases courtes : la première est calculée et jouée pendant que les suivantes se calculent
+function piperChunks(text){ const raw = (text.replace(/\s+/g, ' ').match(/[^.!?…;:]+[.!?…;:]*\s*/g) || [text]).map(s => s.trim()).filter(Boolean), out = [];
+  for (const s of raw){ if (out.length && (out[out.length-1].length < 28 || s.length < 12) && out[out.length-1].length + s.length < 160) out[out.length-1] += ' ' + s; else out.push(s); }
+  return out.flatMap(s => s.length <= 180 ? [s] : s.split(/,\s+/).reduce((a, p) => { if (a.length && a[a.length-1].length + p.length < 150) a[a.length-1] += ', ' + p; else a.push(p); return a; }, [])); }
+function piperSpeak(text){
+  if (PIPER.st !== 'ready' || !PIPER.w) return false;
+  ensureAudio(); if (!audioCtx) return false; try{ if (audioCtx.state !== 'running') audioCtx.resume(); }catch(e){}
+  piperStop(); const g = PIPER.gen, parts = piperChunks(text);
+  PIPER.want = parts.length; PIPER.got = 0;
+  parts.forEach((s, i) => PIPER.w.postMessage({t:'say', g, i, last:i === parts.length - 1, text:s, rate:0.95}));
+  return true;
+}
+function piperPlay(m){
+  if (m.g !== PIPER.gen || !audioCtx) return;
+  const pcm = m.pcm; let peak = 0; for (let i=0;i<pcm.length;i+=7) peak = Math.max(peak, Math.abs(pcm[i]));
+  const k = peak > 0.05 ? Math.min(3, 0.9/peak) : 1, buf = audioCtx.createBuffer(1, pcm.length, PIPER.sr), ch = buf.getChannelData(0);
+  for (let i=0;i<pcm.length;i++) ch[i] = pcm[i]*k;
+  const src = audioCtx.createBufferSource(); src.buffer = buf; src.connect(audioCtx.destination);
+  const t0 = Math.max(audioCtx.currentTime + 0.03, PIPER.tEnd + (PIPER.tEnd ? 0.12 : 0)); src.start(t0); PIPER.tEnd = t0 + buf.duration; PIPER.srcs.push(src);
+  if (!PIPER.talk){ PIPER.talk = true; setTimeout(() => { if (m.g === PIPER.gen) GUIDE.start(); }, Math.max(0, (t0 - audioCtx.currentTime)*1000)); }
+  if (m.last) src.onended = () => { if (m.g === PIPER.gen){ PIPER.talk = false; PIPER.srcs = []; PIPER.tEnd = 0; GUIDE.end(); } };
+  // le texte d'Opti reste affiché tant que la voix n'a pas fini
+  SAYQ.until = Math.max(SAYQ.until, performance.now() + (PIPER.tEnd - audioCtx.currentTime)*1000 + (m.last ? 300 : 2500));
+}
+function piperEndSoon(){ if (!PIPER.tEnd){ PIPER.talk = false; GUIDE.end(); } }
+const piperTalking = () => PIPER.talk && audioCtx && audioCtx.currentTime < PIPER.tEnd + 0.1;
+// d'où vient la voix : voix système du casque (si elle parle français), sinon voix Piper calculée dans le casque, sinon l'ordinateur de la télécommande
+const voiceMode = () => G.vout === 'pc' ? 'pc' : ('speechSynthesis' in window) && (ttsOK || ttsLang) ? 'native' : PIPER.st === 'ready' ? 'piper' : (G.vout === 'casque' && 'speechSynthesis' in window) ? 'native' : 'pc';
+const headSpeaks = () => voiceMode() !== 'pc';
+setInterval(() => { if (piperTalking()) GUIDE.word(); }, 170);
+setTimeout(() => { if (!(ttsOK || ttsLang)) piperInit(); }, 2500);
 const SAYQ = {n:0, text:'', until:0};
 // Synthèse vocale robuste : le navigateur du casque perd parfois une phrase lancée juste après cancel(), ou reste bloqué en pause après une longue inactivité
 let SPK = 0;
-function speakText(text){ if (!G.voice || !text || !('speechSynthesis' in window)) return; if (!ttsOK) pickVoice(); if (!headSpeaks()) return;
+function speakText(text){ if (!G.voice || !text) return; if (!ttsOK && 'speechSynthesis' in window) pickVoice(); const vm = voiceMode(); if (vm === 'piper'){ piperSpeak(text); return; } if (vm !== 'native') return;
   const n = ++SPK, say = () => { const u = new SpeechSynthesisUtterance(text); if (ttsVoice){ u.voice = ttsVoice; u.lang = ttsVoice.lang; } else u.lang = 'fr-FR'; u.rate = 0.95;
     u.onstart = () => { if (n === SPK) GUIDE.start(); }; u.onend = u.onerror = () => { if (n === SPK) GUIDE.end(); }; u.onboundary = () => { if (n === SPK) GUIDE.word(); }; speechSynthesis.speak(u); };
   try{ speechSynthesis.cancel(); speechSynthesis.resume(); }catch(e){}
@@ -4739,7 +4834,7 @@ function speakText(text){ if (!G.voice || !text || !('speechSynthesis' in window
     setTimeout(() => { if (n !== SPK) return; try{ if (!speechSynthesis.speaking && !speechSynthesis.pending){ speechSynthesis.cancel(); speechSynthesis.resume(); say(); } }catch(e){} }, 1200); }, 80); }
 function resetAll(){
   if (S.state !== 'idle') killSession('Remise à zéro');
-  try{ SPK++; speechSynthesis.cancel(); speechSynthesis.resume(); }catch(e){} pickVoice(); SAYQ.until = 0; GUIDE.hideNow();
+  try{ SPK++; piperStop(); speechSynthesis.cancel(); speechSynthesis.resume(); }catch(e){} pickVoice(); SAYQ.until = 0; GUIDE.hideNow();
   S.state = 'idle'; S.k = 0; loadScene(current, true); refreshButtons(); toast('Remise à zéro'); if (window.VV && window.VV.RC) window.VV.RC.push();
 }
 // Les consignes sont uniquement dites à voix haute (casque, ou ordinateur de la télécommande) : rien ne s'affiche devant le patient.
@@ -5019,7 +5114,8 @@ $('#optGuide').onchange = e => { G.guide = e.target.checked; };
 $('#optTone').onchange = e => { G.tone = e.target.value; };
 $('#optVout').onchange = e => { G.vout = e.target.value; };
 $('#optCoach').onchange = e => { G.coach = e.target.checked; };
-$('#optVoice').onchange = e => { G.voice = e.target.checked; if (!G.voice) try{ speechSynthesis.cancel(); }catch(err){} };
+$('#optVoice').onchange = e => { G.voice = e.target.checked; if (!G.voice){ piperStop(); try{ speechSynthesis.cancel(); }catch(err){} } };
+$('#optHvoice').onchange = e => { G.hvoice = e.target.value; if (PIPER.w || !(ttsOK || ttsLang)) piperInit(); };
 $('#optAdapt').onchange = e => { G.adapt = e.target.checked; ADAPT.win = []; };
 $('#optAuto').onchange = e => G.auto = e.target.checked;
 $('#optQuality').value = G.quality;
@@ -5276,7 +5372,7 @@ const RC = (() => {
 
   const GMAP = { fix:['#optFix','change'], fixLetters:['#optFixLetters','change',1], mask:['#optMask','change'], maskDeg:['#optMaskDeg','input'], hemi:['#optHemi','change'],
     gain:['#optGain','input'], vol:['#optVol','input'], metro:['#optMetro','change'], duration:['#optDur','change'], delay:['#optDelay','change'],
-    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1], voice:['#optVoice','change',1], guide:['#optGuide','change',1], tone:['#optTone','change'], vout:['#optVout','change'], coach:['#optCoach','change',1], adapt:['#optAdapt','change',1] };
+    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1], voice:['#optVoice','change',1], guide:['#optGuide','change',1], tone:['#optTone','change'], vout:['#optVout','change'], hvoice:['#optHvoice','change'], coach:['#optCoach','change',1], adapt:['#optAdapt','change',1] };
 
   function catalog(){
     const scenes = {};
@@ -5292,7 +5388,7 @@ const RC = (() => {
     return { t:Date.now(), id:SID, xr:renderer.xr.isPresenting, card:cardboard, state:S.state, label:stateLabel(), time:timeLabel(),
       elapsed:Math.round(S.elapsed), k:Math.round(S.k*100)/100, head:Math.round(HT.vel), hud:hudTxt,
       scene:current, level:activeLevel, p:P[current], g, warn:$('#warn').textContent,
-      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), ack:lastSeq || 0, say:{n:SAYQ.n, text:SAYQ.text}, tts:G.voice && headSpeaks(), vl:VLIST, vp:ttsProbe, result:RESULT.n ? {n:RESULT.n, text:RESULT.text, scene:RESULT.scene, viz:!!RESULT.viz} : null,
+      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), ack:lastSeq || 0, say:{n:SAYQ.n, text:SAYQ.text}, tts:G.voice && headSpeaks(), vl:VLIST, vp:ttsProbe, pv:piperStatus(), vm:voiceMode(), result:RESULT.n ? {n:RESULT.n, text:RESULT.text, scene:RESULT.scene, viz:!!RESULT.viz} : null,
       live:live(), acts:acts(), lviz:lviz() };
   }
 
