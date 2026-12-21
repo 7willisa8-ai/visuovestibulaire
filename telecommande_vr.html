@@ -179,7 +179,9 @@ details details{margin-top:8px}
       <label class="check"><input type="checkbox" data-g="guide"> Personnage guide (Opti) dans une bulle pendant les consignes</label>
       <label class="check"><input type="checkbox" data-g="coach"> Opti encourage pendant les exercices œil-main (séries, ratés, niveaux)</label>
       <div class="prm"><label>Ton d’Opti (accueil et fin d’exercice)</label><select data-g="tone"><option value="fun">Drôle — petit robot farceur</option><option value="sober">Sobre</option></select></div>
-      <div class="prm"><label>Voix d’Opti (lue par cet ordinateur)</label><select id="voiceSel"><option value="">Voix française par défaut</option></select></div>
+      <div class="prm"><label>Où Opti parle</label><select data-g="vout"><option value="auto">Auto — dans le casque s’il sait parler français, sinon ici</option><option value="casque">Toujours dans le casque</option><option value="pc">Toujours sur cet ordinateur</option></select></div>
+      <div id="voutHint" style="font-size:12px;color:#94a3b8;margin:-2px 0 8px"></div>
+      <div class="prm"><label>Voix d’Opti quand elle est lue par cet ordinateur</label><select id="voiceSel"><option value="">Voix française par défaut</option></select></div>
       <div class="prm"><label>Débit de la voix <span id="vRateV">0,95</span></label><input type="range" id="vRate" min="0.7" max="1.3" step="0.05" value="0.95"></div>
       <div class="prm"><label>Hauteur de la voix <span id="vPitchV">1,00</span></label><input type="range" id="vPitch" min="0.6" max="1.6" step="0.05" value="1"></div>
       <button class="btn wide" id="btnVoiceTest">Écouter la voix</button>
@@ -295,6 +297,7 @@ async function loadCat(){
 }
 function onHs(d){
   HS = d || null;
+  { const vh = document.getElementById('voutHint'); if (vh && HS) vh.textContent = HS.tts ? 'Actuellement : Opti parle dans le casque.' : ('Actuellement : Opti parle sur cet ordinateur' + (HS.g && HS.g.vout === 'pc' ? '.' : ' (le casque n’a pas de voix française' + (HS.vp ? ' · essai : ' + HS.vp : '') + ').')) + (HS.vl ? ' Voix du casque : ' + HS.vl : ''); }
   if (HS && HS.t !== lastHsT){ lastHsT = HS.t; hsSeenAt = performance.now(); }
   if (HS && !HS.off && (!CAT || CAT.id !== HS.id)) loadCat();
   render();

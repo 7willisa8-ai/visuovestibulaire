@@ -124,6 +124,7 @@ body.cardboard #topbar,body.cardboard #status,body.cardboard #xrnote{display:non
   <label class="check"><input type="checkbox" id="optVoice" checked> Consignes dites à voix haute (exercices et tests)</label>
   <label class="check"><input type="checkbox" id="optGuide" checked> Personnage guide (Opti) pendant les consignes vocales</label>
   <label class="check"><input type="checkbox" id="optCoach" checked> Opti encourage pendant les exercices œil-main</label>
+  <label>Voix d’Opti <select id="optVout"><option value="auto">Auto (casque s’il sait parler français, sinon ordinateur)</option><option value="casque">Toujours dans le casque</option><option value="pc">Toujours sur l’ordinateur de la télécommande</option></select></label>
   <label>Ton d’Opti <select id="optTone"><option value="fun">Drôle (petit robot farceur)</option><option value="sober">Sobre</option></select></label>
   <label class="check"><input type="checkbox" id="optAdapt"> Progression automatique (exercices œil-main)</label>
   <div class="btns">
@@ -276,7 +277,7 @@ const rand = (a,b) => a + Math.random()*(b-a);
 const pick = a => a[(Math.random()*a.length)|0];
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 
-const G = {voice:true, guide:true, tone:'fun', coach:true, adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
+const G = {voice:true, vout:'auto', guide:true, tone:'fun', coach:true, adapt:false, fix:'none', fixLetters:false, mask:'none', maskDeg:20, hemi:'0', gain:1, vol:60, metro:'0', duration:3, delay:5, ramp:10, fade:4, hud:false, auto:true, quality:'std'};
 try{ const q = localStorage.getItem('vv-quality'); if (q) G.quality = q; }catch(e){}
 const HIGH = () => G.quality === 'high';
 
@@ -4718,14 +4719,20 @@ const SAY = {
 function sceneSay(id){ const f = SAY[id]; try{ return typeof f === 'function' ? f(P[id]) : (f || ''); }catch(e){ return ''; } }
 
 /* --- voix (synthèse vocale du casque ; à défaut, la télécommande lit la consigne) --- */
-let ttsVoice = null, ttsOK = false;
-function pickVoice(){ try{ const v = speechSynthesis.getVoices().filter(x => /^fr/i.test(x.lang)); ttsVoice = v.find(x => /fr[-_]FR/i.test(x.lang)) || v[0] || null; ttsOK = !!ttsVoice; }catch(e){ ttsOK = false; } }
-if ('speechSynthesis' in window){ pickVoice(); try{ speechSynthesis.onvoiceschanged = pickVoice; }catch(e){} }
+let ttsVoice = null, ttsOK = false, ttsLang = false, ttsProbe = '?', VLIST = '';
+function pickVoice(){ try{ const all = speechSynthesis.getVoices(), v = all.filter(x => /^fr/i.test(x.lang)); VLIST = all.length ? all.slice(0, 14).map(x => x.lang + ' ' + x.name).join(' | ') : '(aucune voix listée)'; ttsVoice = v.find(x => /fr[-_]FR/i.test(x.lang)) || v[0] || null; ttsOK = !!ttsVoice; }catch(e){ ttsOK = false; VLIST = '(synthèse vocale indisponible)'; } }
+if ('speechSynthesis' in window){ pickVoice(); try{ speechSynthesis.onvoiceschanged = pickVoice; }catch(e){} } else VLIST = '(synthèse vocale indisponible)';
+// Sur Quest, la liste des voix est souvent vide alors que le moteur sait parler français : on essaie une phrase muette en « fr-FR » au premier geste
+function probeVoice(){ if (!('speechSynthesis' in window) || ttsProbe === 'ok' || ttsProbe === 'test') return; ttsProbe = 'test';
+  try{ const u = new SpeechSynthesisUtterance('Bonjour.'); u.lang = 'fr-FR'; u.volume = 0; let done = false;
+    u.onstart = () => { done = true; ttsLang = true; ttsProbe = 'ok'; pickVoice(); }; u.onerror = () => { if (!done) ttsProbe = 'échec'; };
+    speechSynthesis.speak(u); setTimeout(() => { if (!done){ ttsProbe = 'échec'; try{ speechSynthesis.cancel(); }catch(e){} pickVoice(); } }, 2500); }catch(e){ ttsProbe = 'échec'; } }
+const headSpeaks = () => G.vout === 'pc' ? false : G.vout === 'casque' ? ('speechSynthesis' in window) : (ttsOK || ttsLang);
 const SAYQ = {n:0, text:'', until:0};
 // Synthèse vocale robuste : le navigateur du casque perd parfois une phrase lancée juste après cancel(), ou reste bloqué en pause après une longue inactivité
 let SPK = 0;
-function speakText(text){ if (!G.voice || !text || !('speechSynthesis' in window)) return; if (!ttsOK) pickVoice(); if (!ttsOK) return;
-  const n = ++SPK, say = () => { const u = new SpeechSynthesisUtterance(text); u.voice = ttsVoice; u.lang = ttsVoice.lang; u.rate = 0.95;
+function speakText(text){ if (!G.voice || !text || !('speechSynthesis' in window)) return; if (!ttsOK) pickVoice(); if (!headSpeaks()) return;
+  const n = ++SPK, say = () => { const u = new SpeechSynthesisUtterance(text); if (ttsVoice){ u.voice = ttsVoice; u.lang = ttsVoice.lang; } else u.lang = 'fr-FR'; u.rate = 0.95;
     u.onstart = () => { if (n === SPK) GUIDE.start(); }; u.onend = u.onerror = () => { if (n === SPK) GUIDE.end(); }; u.onboundary = () => { if (n === SPK) GUIDE.word(); }; speechSynthesis.speak(u); };
   try{ speechSynthesis.cancel(); speechSynthesis.resume(); }catch(e){}
   setTimeout(() => { if (n !== SPK) return; try{ say(); }catch(e){}
@@ -5010,6 +5017,7 @@ $('#optMetro').onchange = e => { G.metro = e.target.value; ensureAudio(); };
 $('#optHud').onchange = e => G.hud = e.target.checked;
 $('#optGuide').onchange = e => { G.guide = e.target.checked; };
 $('#optTone').onchange = e => { G.tone = e.target.value; };
+$('#optVout').onchange = e => { G.vout = e.target.value; };
 $('#optCoach').onchange = e => { G.coach = e.target.checked; };
 $('#optVoice').onchange = e => { G.voice = e.target.checked; if (!G.voice) try{ speechSynthesis.cancel(); }catch(err){} };
 $('#optAdapt').onchange = e => { G.adapt = e.target.checked; ADAPT.win = []; };
@@ -5017,7 +5025,7 @@ $('#optAuto').onchange = e => G.auto = e.target.checked;
 $('#optQuality').value = G.quality;
 $('#optQuality').onchange = e => { G.quality = e.target.value; try{ localStorage.setItem('vv-quality', G.quality); }catch(err){} applyQuality(); resize(); requestScene(current, true); toast(HIGH() ? 'Qualité élevée : ombres activées' : 'Qualité standard'); };
 $('#btnStart').onclick = togglePause; $('#btnStop').onclick = () => stopSession(); $('#btnKill').onclick = () => killSession();
-$('#btnSafetyOk').addEventListener('click', () => { ensureAudio(); window.vvStart && window.vvStart(); });
+$('#btnSafetyOk').addEventListener('click', () => { ensureAudio(); probeVoice(); window.vvStart && window.vvStart(); });
 $('#btnPanel').onclick = togglePanel;
 function togglePanel(){ document.body.classList.toggle('panel-hidden'); setTimeout(resize, 10); setTimeout(resize, 300); }
 
@@ -5043,7 +5051,7 @@ const btnVR = $('#btnVR'), note = $('#xrnote');
 function xrNote(t){ note.textContent = t; note.style.display = 'block'; }
 if (navigator.xr && navigator.xr.isSessionSupported){ navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (!ok){ btnVR.disabled = true; xrNote('VR immersive non disponible ici. Ouvrez cette page dans le navigateur du casque (Meta Quest Browser, Pico…), ou utilisez le mode téléphone.'); } }).catch(() => { btnVR.disabled = true; xrNote('WebXR bloqué dans cet affichage. Ouvrez la page directement dans le navigateur du casque.'); }); }
 else { btnVR.disabled = true; xrNote('WebXR indisponible dans ce navigateur. Ouvrez la page dans le navigateur d’un casque VR, ou utilisez le mode téléphone.'); }
-btnVR.onclick = async () => {
+btnVR.onclick = async () => { probeVoice();
   if (renderer.xr.isPresenting){ renderer.xr.getSession().end(); return; }
   try{ ensureAudio(); const session = await navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor','hand-tracking']}); let type = 'local-floor'; try{ await session.requestReferenceSpace('local-floor'); }catch(e){ type = 'local'; }
     renderer.xr.setReferenceSpaceType(type); session.addEventListener('end', onXREnd); await renderer.xr.setSession(session); btnVR.textContent = 'Quitter la VR'; recenterIn = 4; if (G.auto && S.state === 'idle') startSession(G.delay);
@@ -5193,7 +5201,7 @@ const GUIDE = (() => {
   const bin = () => { const d = SCENES[current]; return !!(d && d.cat === CAT_B); };
   return {
     // la voix peut venir du casque (ttsOK) ou de l’ordinateur de la télécommande (casque sans voix française) : dans ce cas on se cale sur les signaux renvoyés par la télécommande, sinon sur la durée estimée
-    onConsigne(){ st.allow = true; st.first = false; st.end = false; const now = performance.now(), d = ttsOK ? 0 : 900; st.from = now + d; st.until = SAYQ.until + 400 + d; st.got = false; st.talk = false; },
+    onConsigne(){ st.allow = true; st.first = false; st.end = false; const now = performance.now(), d = headSpeaks() ? 0 : 900; st.from = now + d; st.until = SAYQ.until + 400 + d; st.got = false; st.talk = false; },
     markStart(){ st.first = true; },
     markEnd(){ st.end = true; },
     start(){ st.got = true; st.talk = true; st.lvl = 1; },
@@ -5268,7 +5276,7 @@ const RC = (() => {
 
   const GMAP = { fix:['#optFix','change'], fixLetters:['#optFixLetters','change',1], mask:['#optMask','change'], maskDeg:['#optMaskDeg','input'], hemi:['#optHemi','change'],
     gain:['#optGain','input'], vol:['#optVol','input'], metro:['#optMetro','change'], duration:['#optDur','change'], delay:['#optDelay','change'],
-    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1], voice:['#optVoice','change',1], guide:['#optGuide','change',1], tone:['#optTone','change'], coach:['#optCoach','change',1], adapt:['#optAdapt','change',1] };
+    ramp:['#optRamp','change'], fade:['#optFade','change'], hud:['#optHud','change',1], auto:['#optAuto','change',1], voice:['#optVoice','change',1], guide:['#optGuide','change',1], tone:['#optTone','change'], vout:['#optVout','change'], coach:['#optCoach','change',1], adapt:['#optAdapt','change',1] };
 
   function catalog(){
     const scenes = {};
@@ -5284,7 +5292,7 @@ const RC = (() => {
     return { t:Date.now(), id:SID, xr:renderer.xr.isPresenting, card:cardboard, state:S.state, label:stateLabel(), time:timeLabel(),
       elapsed:Math.round(S.elapsed), k:Math.round(S.k*100)/100, head:Math.round(HT.vel), hud:hudTxt,
       scene:current, level:activeLevel, p:P[current], g, warn:$('#warn').textContent,
-      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), ack:lastSeq || 0, say:{n:SAYQ.n, text:SAYQ.text}, tts:ttsOK, result:RESULT.n ? {n:RESULT.n, text:RESULT.text, scene:RESULT.scene, viz:!!RESULT.viz} : null,
+      safety:$('#safety').classList.contains('show'), loading:$('#loading').classList.contains('show'), ack:lastSeq || 0, say:{n:SAYQ.n, text:SAYQ.text}, tts:G.voice && headSpeaks(), vl:VLIST, vp:ttsProbe, result:RESULT.n ? {n:RESULT.n, text:RESULT.text, scene:RESULT.scene, viz:!!RESULT.viz} : null,
       live:live(), acts:acts(), lviz:lviz() };
   }
 
@@ -5328,7 +5336,7 @@ const RC = (() => {
       case 'hello': sendCatalog(); break;
       case 'say': sayScene(); break;
       case 'reset': resetAll(); break;
-      case 'tts': if (!ttsOK){ if (c.on) GUIDE.start(); else GUIDE.end(); } break;
+      case 'tts': if (!headSpeaks()){ if (c.on) GUIDE.start(); else GUIDE.end(); } break;
       case 'act': if (inst && inst.onAct) inst.onAct(String(c.a)); break;
     }
   }
